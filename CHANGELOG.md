@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The `report-bug` skill lets your agent report a bug in the actual CLI, the plugin's hooks or a wrong verdict to Actual. It shows you the exact report first and sends it only once you agree, and never for bugs in your own code. For a wrong verdict it points you to the override first. Needs `actual` 0.21.0 or later. See [Report a bug to Actual](https://docs.actual.ai/plugin/skills/report-bug)
+
 ## [3.6.0] - 2026-12-02
 
 ### Changed
