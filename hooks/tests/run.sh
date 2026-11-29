@@ -165,76 +165,308 @@ for shape in injected inline file; do
 done
 
 echo
-echo "=== plan-gate: CLI bootstrap preflight ==="
+echo "=== version gate: fail closed in a repository with rules ==="
+# Every hook a session reaches, on both hosts, against every reason the CLI
+# cannot govern: missing, unable to run, older than the plugin needs, and a
+# version refusal from the CLI itself (exit 78, actual-cli 0.18.0). Each event
+# blocks in its own shape; reads and the Codex Stop helpers stay silent.
 
-st=$(run_hook_no_cli "${HOOKS_DIR}/plan-gate.sh" "${RESOLVED}/pretooluse-plan-file.json" "$REPO_WITH_RULES")
-if [ "$st" = "0" ] && grep -q "npm install -g @actualai/actual" "${WORK}/out"; then
-  pass "missing binary: exit 0 with install guidance"
+GATE_MISSING='Actual needs the actual CLI. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual".'
+GATE_BROKEN='The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.'
+GATE_PLUGIN_VERSION=$(jq -r .version "${HOOKS_DIR}/../.claude-plugin/plugin.json")
+
+# gate_run HOST SCRIPT FIXTURE REPO [VAR=value ...]. NO_CLI=1 leaves `actual`
+# off PATH. Prints the exit status.
+gate_run() {
+  local host="$1" script="$2" payload="$3" repo="$4" path="${TESTS_DIR}/bin:${PATH}" st
+  shift 4
+  [ -n "${NO_CLI:-}" ] && path="${WORK}/empty-bin:/usr/bin:/bin"
+  local vars=(PATH="$path" ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" ACTUAL_TEST_CAPTURE="${WORK}/gate-cap")
+  if [ "$host" = codex ]; then vars+=(ACTUAL_HOOK_HOST=codex); else vars+=(CLAUDE_PROJECT_DIR="$repo"); fi
+  rm -rf "${WORK}/cache"
+  ( cd "$repo" || exit 1
+    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION \
+        -u CLAUDE_PROJECT_DIR -u ACTUAL_HOOK_HOST "${vars[@]}" "$@" \
+        bash "${HOOKS_DIR}/${script}" < "${RESOLVED}/${payload}" > "${WORK}/out" 2> "${WORK}/err" )
+  st=$?
+  printf '%s' "$st"
+}
+
+# What a reply is, as one word plus its message: block <reason>,
+# deny <reason>, notice <systemMessage>, context, none, or other <raw>.
+# A block's systemMessage, when it has one, must equal the message it ends with.
+gate_shape() {
+  [ -s "${WORK}/out" ] || { printf 'none'; return; }
+  jq -rs '
+    if length != 1 then "other"
+    else .[0] |
+      if (keys == ["decision","reason"]) and .decision == "block" then "block \(.reason)"
+      elif (keys == ["decision","reason","systemMessage"]) and .decision == "block"
+           and (.reason | contains($m)) and ($m == .systemMessage) then "block \(.reason)"
+      elif keys == ["hookSpecificOutput"] and .hookSpecificOutput.permissionDecision == "deny"
+           and (.hookSpecificOutput | keys) == ["hookEventName","permissionDecision","permissionDecisionReason"]
+           then "deny \(.hookSpecificOutput.permissionDecisionReason)"
+      elif keys == ["systemMessage"] then "notice \(.systemMessage)"
+      elif (.hookSpecificOutput.additionalContext // "") != "" then "context"
+      else "other \(tostring)" end
+    end' --arg m "$(jq -rs '.[0].systemMessage // ""' < "${WORK}/out" 2>/dev/null)" \
+    < "${WORK}/out" 2>/dev/null || printf 'other %s' "$(cat "${WORK}/out")"
+}
+
+# HOST EVENT SCRIPT FIXTURE: every hook in the matrix.
+GATE_HOOKS='claude UserPromptSubmit turn-start.sh userpromptsubmit-turn.json
+claude PreToolUse plan-gate.sh pretooluse-plan-file.json
+claude PreToolUse rules-brief.sh pretooluse-edit-governed.json
+claude Stop impl-gate.sh stop-turn.json
+claude StopActive impl-gate.sh stop-turn-hook-active.json
+claude SessionStart preflight.sh sessionstart-startup.json
+claude Read rules-brief.sh posttooluse-read-governed.json
+codex UserPromptSubmit turn-start.sh codex-userpromptsubmit-turn.json
+codex PreToolUse rules-brief.sh codex-pretooluse-apply-patch.json
+codex Stop impl-gate.sh codex-stop-default.json
+codex StopActive impl-gate.sh codex-stop-plan-revised.json
+codex Quiet plan-gate.sh codex-stop-plan.json
+codex Quiet session-summary.sh codex-stop-default.json
+codex SessionStart preflight.sh codex-sessionstart-startup.json
+codex Read rules-brief.sh codex-posttooluse-bash-cat.json'
+
+# The shape each event must take for a block with message $1.
+gate_expect() {
+  case "$2" in
+    UserPromptSubmit) printf 'block %s' "$1" ;;
+    PreToolUse) printf 'deny Actual governance is not running in this repository. Tell the user: %s Do not run an install or upgrade command unless the user asks you to.' "$1" ;;
+    Stop) printf 'block Actual governance is not running in this repository. Tell the user: %s Do not run an install or upgrade command unless the user asks you to.' "$1" ;;
+    StopActive|SessionStart) printf 'notice %s' "$1" ;;
+    *) printf 'none' ;;
+  esac
+}
+
+# CONDITION | env | the message on Claude Code | the message on Codex
+# (a refusal is the CLI's own line, which names the plugin's version).
+GATE_CASES="missing|NO_CLI=1|${GATE_MISSING}|${GATE_MISSING}
+cannot run|ACTUAL_TEST_MODE=cannot-run|${GATE_BROKEN}|${GATE_BROKEN}
+too old|ACTUAL_TEST_VERSION=0.7.9|This Actual plugin needs actual 0.8.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again.|This Actual plugin needs actual 0.15.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again.
+CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.17.0|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.
+CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.18.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.18.0. Run \"actual plugin update\", then restart Claude Code."
+
+while IFS='|' read -r cond envs msg_claude msg_codex; do
+  while read -r host event script fixture; do
+    msg=$msg_claude
+    [ "$host" = codex ] && msg=$msg_codex
+    want=$(gate_expect "$msg" "$event")
+    # A refusal comes from a hook-mode call, which SessionStart never makes:
+    # the session starts as usual and the first prompt is the one refused.
+    case "$cond:$event" in *refused*:SessionStart) want=context ;; esac
+    # shellcheck disable=SC2086
+    if [ "${envs%%=*}" = NO_CLI ]; then
+      st=$(NO_CLI=1 gate_run "$host" "$script" "$fixture" "$REPO_WITH_RULES")
+    else
+      st=$(gate_run "$host" "$script" "$fixture" "$REPO_WITH_RULES" $envs)
+    fi
+    got=$(gate_shape)
+    if [ "$st" = 0 ] && [ "$got" = "$want" ] && [ ! -s "${WORK}/err" ]; then
+      pass "${cond}: ${host} ${event} (${script}) -> ${want%% *}"
+    else
+      fail "${cond}: ${host} ${event} (${script})" "status=$st want=[$want] got=[$got] stderr=$(cat "${WORK}/err")"
+    fi
+  done <<<"$GATE_HOOKS"
+done <<<"$GATE_CASES"
+
+# A warning the CLI logs before its refusal is not part of the message.
+gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.17.0 ACTUAL_TEST_REFUSE_WARN=1 >/dev/null
+want=$(gate_expect 'actual 0.17.0 is no longer supported (minimum 0.18.0). Run "actual self-update", then try again.' UserPromptSubmit)
+[ "$(gate_shape)" = "$want" ] && pass "exit 78 after a logged warning: only the refusal line is shown" \
+  || fail "exit 78 after a logged warning" "got=[$(gate_shape)]"
+
+# An exit 78 with nothing on stderr still says what to do.
+GATE_FALLBACK='The actual CLI refused to run with this Actual plugin. Run "actual self-update" and "actual plugin update", then start a new session.'
+for pair in "turn-start.sh userpromptsubmit-turn.json UserPromptSubmit" "plan-gate.sh pretooluse-plan-file.json PreToolUse"; do
+  read -r script fixture event <<<"$pair"
+  gate_run claude "$script" "$fixture" "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=silent >/dev/null
+  [ "$(gate_shape)" = "$(gate_expect "$GATE_FALLBACK" "$event")" ] && pass "exit 78 with empty stderr: ${script} shows the fallback" \
+    || fail "exit 78 with empty stderr: ${script}" "got=[$(gate_shape)]"
+done
+
+# Where the mod briefs edits, the edit hook still denies one the plugin's own
+# check blocks (the mod has no way to deny), and makes no brief call. A CLI
+# refusal (exit 78) needs a CLI call, so there it is caught at Stop instead.
+rm -f "${WORK}/mod-calls"
+NO_CLI=1 gate_run claude rules-brief.sh pretooluse-edit-governed.json "$REPO_WITH_RULES" ACTUAL_SKILL_MOD_SESSION=test-session-read >/dev/null
+a=$(gate_shape)
+gate_run claude rules-brief.sh pretooluse-edit-governed.json "$REPO_WITH_RULES" ACTUAL_SKILL_MOD_SESSION=test-session-read ACTUAL_TEST_MODE=brief ACTUAL_TEST_CALLS="${WORK}/mod-calls" >/dev/null
+b=$(gate_shape)
+if [ "${a%% *}" = deny ] && [ "$b" = none ] && ! grep -q '^rules brief' "${WORK}/mod-calls"; then
+  pass "mod session: a missing CLI still denies the edit; a working one leaves the brief to the mod"
 else
-  fail "missing binary: expected exit 0 + install matrix" "status=$st stdout=$(cat "${WORK}/out")"
+  fail "mod session edit" "missing=[$a] working=[$b] calls=$(cat "${WORK}/mod-calls" 2>/dev/null)"
 fi
 
-if grep -q "Offer to install it now" "${WORK}/out" && grep -q "ask using an interactive question tool" "${WORK}/out"; then
-  pass "missing binary: instructs the agent to offer installing, not just describe it"
+# Controls: none of these is a version block, on any hook.
+GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.8.0
+claude|above the Codex floor on Claude Code|ACTUAL_TEST_VERSION=0.12.0
+codex|at the Codex floor|ACTUAL_TEST_VERSION=0.15.0
+claude|a pre-release of the minimum|ACTUAL_TEST_VERSION=0.8.0-rc.1
+claude|an unreadable version|ACTUAL_TEST_VERSION=unreadable
+claude|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error
+codex|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error"
+while IFS='|' read -r chost cond envs; do
+  while read -r host event script fixture; do
+    [ "$host" = "$chost" ] || continue
+    # shellcheck disable=SC2086
+    st=$(gate_run "$host" "$script" "$fixture" "$REPO_WITH_RULES" $envs)
+    got=$(gate_shape)
+    case "$got" in
+      *'needs actual'*|*'Actual needs the actual CLI'*|*'is not running in this repository'*|deny*|block*)
+        fail "${cond}: ${host} ${event} (${script}) must not block" "status=$st got=[$got]" ;;
+      *) [ "$st" = 0 ] && pass "${cond}: ${host} ${event} (${script}) does not block" \
+           || fail "${cond}: ${host} ${event} (${script}) exited $st" "got=[$got]" ;;
+    esac
+  done <<<"$GATE_HOOKS"
+done <<<"$GATE_CONTROLS"
+
+# Codex's floor is its own: a CLI Claude Code runs on blocks there. 0.12.0 is
+# also the first release with `actual self-update`, so it is told to run that;
+# an older one (0.8.5 and 0.7.9 above) gets the two channels' commands.
+st=$(gate_run codex turn-start.sh codex-userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_VERSION=0.12.0)
+want=$(gate_expect 'This Actual plugin needs actual 0.15.0 or newer (you have 0.12.0). Run "actual self-update", then try again.' UserPromptSubmit)
+[ "$(gate_shape)" = "$want" ] && pass "0.12.0 blocks a Codex prompt with the 0.15.0 floor" \
+  || fail "0.12.0 must block a Codex prompt" "got=[$(gate_shape)]"
+
+# ADR header v2 rule files raise the floor to 0.9.0, on both hosts' gates; a v1
+# repository on 0.8.x does not block (the controls above).
+V2_GATE_REPO="${WORK}/v2-gate"
+mkdir -p "${V2_GATE_REPO}/.actual/rules" && git -C "$V2_GATE_REPO" init -q
+printf -- '---\nid: persistence\n---\n# Persistence\n\n**R-001** MUST: go through the repository layer.\n' \
+  > "${V2_GATE_REPO}/.actual/rules/persistence.md"
+for pair in "plan-gate.sh pretooluse-plan-file.json PreToolUse" "impl-gate.sh stop-turn.json Stop" \
+            "turn-start.sh userpromptsubmit-turn.json UserPromptSubmit"; do
+  read -r script fixture event <<<"$pair"
+  st=$(gate_run claude "$script" "$fixture" "$V2_GATE_REPO" ACTUAL_TEST_VERSION=0.8.5)
+  want=$(gate_expect 'This Actual plugin needs actual 0.9.0 or newer (you have 0.8.5). Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again.' "$event")
+  [ "$(gate_shape)" = "$want" ] && pass "v2 rule files on 0.8.5: ${script} blocks with the 0.9.0 floor" \
+    || fail "v2 rule files on 0.8.5: ${script}" "want=[$want] got=[$(gate_shape)]"
+  st=$(gate_run claude "$script" "$fixture" "$V2_GATE_REPO" ACTUAL_TEST_VERSION=0.9.0)
+  case "$(gate_shape)" in *'needs actual'*) fail "v2 rule files on 0.9.0: ${script} must not block" "$(gate_shape)" ;;
+    *) pass "v2 rule files on 0.9.0: ${script} does not block" ;; esac
+done
+
+# Off switches and repositories without rules: silent, with no CLI call, even
+# with no CLI at all.
+while read -r host event script fixture; do
+  NO_CLI=1 gate_run "$host" "$script" "$fixture" "$REPO_NO_RULES" >/dev/null
+  a=$(gate_shape)
+  NO_CLI=1 gate_run "$host" "$script" "$fixture" "$REPO_WITH_RULES" ACTUAL_PLAN_GATE=off >/dev/null
+  b=$(gate_shape)
+  if [ "$a" = none ] && [ "$b" = none ]; then
+    pass "no rules, and ACTUAL_PLAN_GATE=off: ${host} ${event} (${script}) silent without a CLI"
+  else
+    fail "no rules / ACTUAL_PLAN_GATE=off: ${host} ${event} (${script})" "no-rules=[$a] off=[$b]"
+  fi
+done <<<"$GATE_HOOKS"
+
+# Every `actual` a hook runs carries the plugin's version, from the host's own
+# manifest.
+CODEX_PLUGIN_VERSION=$(jq -r .version "${HOOKS_DIR}/../.codex-plugin/plugin.json")
+while read -r host event script fixture; do
+  rm -f "${WORK}/gate-versions"
+  gate_run "$host" "$script" "$fixture" "$REPO_WITH_RULES" ACTUAL_TEST_PLUGIN_VERSIONS="${WORK}/gate-versions" >/dev/null
+  want=$GATE_PLUGIN_VERSION
+  [ "$host" = codex ] && want=$CODEX_PLUGIN_VERSION
+  calls=$(wc -l < "${WORK}/gate-versions" 2>/dev/null || echo 0)
+  if [ "$calls" -gt 0 ] && ! grep -qv "^${want//./\\.} " "${WORK}/gate-versions"; then
+    pass "${host} ${event} (${script}): all ${calls// /} CLI calls carry ACTUAL_PLUGIN_VERSION=${want}"
+  else
+    fail "${host} ${event} (${script}): a CLI call without the plugin version" "$(cat "${WORK}/gate-versions" 2>/dev/null)"
+  fi
+done <<<"$GATE_HOOKS"
+
+# A manifest the hooks cannot read sends no version, and governance still runs.
+GATE_COPY="${WORK}/plugin-copy"
+rm -rf "$GATE_COPY" && mkdir -p "$GATE_COPY" && cp -R "${HOOKS_DIR}" "${GATE_COPY}/hooks"
+rm -f "${WORK}/gate-versions"
+( cd "$REPO_WITH_RULES" && env PATH="${TESTS_DIR}/bin:${PATH}" CLAUDE_PROJECT_DIR="$REPO_WITH_RULES" \
+    ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" ACTUAL_TEST_PLUGIN_VERSIONS="${WORK}/gate-versions" ACTUAL_TEST_MODE=deny \
+    bash "${GATE_COPY}/hooks/plan-gate.sh" < "${RESOLVED}/pretooluse-plan-file.json" > "${WORK}/out" 2>"${WORK}/err" )
+if grep -q '^- plan-check' "${WORK}/gate-versions" && [ "$(decision)" = deny ]; then
+  pass "no manifest: the CLI is called without ACTUAL_PLUGIN_VERSION and its deny still reaches the agent"
 else
-  fail "missing binary: expected an offer-to-install instruction" "stdout=$(cat "${WORK}/out")"
+  fail "no manifest" "versions=$(cat "${WORK}/gate-versions" 2>/dev/null) out=$(cat "${WORK}/out")"
 fi
 
-if grep -q "regardless of what else is in progress" "${WORK}/out" && grep -q "your very next reply" "${WORK}/out"; then
-  pass "missing binary: instructs the agent to surface this even mid-task"
-else
-  fail "missing binary: expected the mid-task interrupt instruction" "stdout=$(cat "${WORK}/out")"
-fi
+# The background plugin update: launched once, as a session starts, with the
+# host's --agent, and never on a later SessionStart.
+for host in claude codex; do
+  fixture=sessionstart-startup.json
+  [ "$host" = codex ] && fixture=codex-sessionstart-startup.json
+  rm -f "${WORK}/gate-cap.plugin-update"
+  gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" >/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "${WORK}/gate-cap.plugin-update" ] && break; sleep 0.1; done
+  got=$(cat "${WORK}/gate-cap.plugin-update" 2>/dev/null)
+  [ "$got" = "plugin update --background --agent ${host}" ] && [ "$(gate_shape)" = context ] \
+    && pass "${host} startup launches 'actual plugin update --background --agent ${host}' and still reports governance" \
+    || fail "${host} startup background update" "got=[$got] shape=$(gate_shape)"
+  rm -f "${WORK}/gate-cap.plugin-update"
+  sed 's/"startup"/"resume"/' "${RESOLVED}/${fixture}" > "${RESOLVED}/gate-resume-${host}.json"
+  gate_run "$host" preflight.sh "gate-resume-${host}.json" "$REPO_WITH_RULES" >/dev/null
+  sleep 0.3
+  [ ! -e "${WORK}/gate-cap.plugin-update" ] && pass "${host} resume launches no plugin update" \
+    || fail "${host} resume must not launch a plugin update" "$(cat "${WORK}/gate-cap.plugin-update")"
+  # A CLI that is too old is still asked: an update cannot hurt, and the block
+  # names what to run.
+  rm -f "${WORK}/gate-cap.plugin-update"
+  gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION=0.7.9 >/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "${WORK}/gate-cap.plugin-update" ] && break; sleep 0.1; done
+  [ -s "${WORK}/gate-cap.plugin-update" ] && pass "${host} startup on a too-old CLI still launches the plugin update" \
+    || fail "${host} startup on a too-old CLI launched no plugin update"
+  # The off switches turn the update off too.
+  rm -f "${WORK}/gate-cap.plugin-update"
+  gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" ACTUAL_PLAN_GATE=off >/dev/null
+  gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" ACTUAL_CLI_SUBPROCESS=1 >/dev/null
+  sleep 0.3
+  [ ! -e "${WORK}/gate-cap.plugin-update" ] && pass "${host} startup with ACTUAL_PLAN_GATE=off or ACTUAL_CLI_SUBPROCESS=1 launches no plugin update" \
+    || fail "${host} an off switch still launched a plugin update"
+  # No rules: nothing at all.
+  rm -f "${WORK}/gate-cap.plugin-update"
+  gate_run "$host" preflight.sh "$fixture" "$REPO_NO_RULES" >/dev/null
+  sleep 0.3
+  [ ! -e "${WORK}/gate-cap.plugin-update" ] && pass "${host} startup without rules launches no plugin update" \
+    || fail "${host} startup without rules launched a plugin update"
+done
 
-if grep -q "AskUserQuestion" "${WORK}/out" && grep -q "does not satisfy this" "${WORK}/out"; then
-  pass "missing binary: instructs the agent to wait for an actual answer, not just mention it"
-else
-  fail "missing binary: expected the wait-for-answer instruction" "stdout=$(cat "${WORK}/out")"
-fi
+# The update must not hold the session start: a CLI that never returns from
+# it leaves preflight's own run short.
+HANG_BIN="${WORK}/hang-bin"
+mkdir -p "$HANG_BIN"
+cat > "${HANG_BIN}/actual" <<EOF
+#!/usr/bin/env bash
+[ "\$1" = plugin ] && { sleep 5; exit 0; }
+exec "${TESTS_DIR}/bin/actual" "\$@"
+EOF
+chmod +x "${HANG_BIN}/actual"
+start=$(date +%s)
+( cd "$REPO_WITH_RULES" && env PATH="${HANG_BIN}:${PATH}" CLAUDE_PROJECT_DIR="$REPO_WITH_RULES" ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" \
+    bash "${HOOKS_DIR}/preflight.sh" < "${RESOLVED}/sessionstart-startup.json" > "${WORK}/out" )
+elapsed=$(( $(date +%s) - start ))
+[ "$elapsed" -lt 3 ] && [ "$(gate_shape)" = context ] \
+  && pass "a plugin update that hangs does not hold the session start (${elapsed}s)" \
+  || fail "a hanging plugin update held the session start" "elapsed=${elapsed}s shape=$(gate_shape)"
 
-if grep -q "already declined it in this session, don't ask again" "${WORK}/out"; then
-  pass "missing binary: the install guidance includes the don't-ask-again sentence"
+# The installed version is cached: an edit after the prompt spawns only the
+# brief, and the prompt re-reads it, so an upgrade is seen on the next turn.
+rm -rf "${WORK}/cache" "${WORK}/gate-calls"
+run_env=(PATH="${TESTS_DIR}/bin:${PATH}" CLAUDE_PROJECT_DIR="$REPO_WITH_RULES" ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" ACTUAL_TEST_CALLS="${WORK}/gate-calls")
+( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.7.9 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
+first=$(gate_shape)
+( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.7.9 bash "${HOOKS_DIR}/rules-brief.sh" < "${RESOLVED}/pretooluse-edit-governed.json" > "${WORK}/out" )
+edit=$(gate_shape)
+version_calls=$(grep -c '^--version$' "${WORK}/gate-calls")
+( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.8.0 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
+upgraded=$(gate_shape)
+if [ "${first%% *}" = block ] && [ "${edit%% *}" = deny ] && [ "$version_calls" = 1 ] && [ "$upgraded" = none ]; then
+  pass "the version is read once per prompt and cached for the edit; an upgrade unblocks the next prompt"
 else
-  fail "missing binary: expected the don't-ask-again sentence in the install guidance" "stdout=$(cat "${WORK}/out")"
+  fail "version cache" "first=[$first] edit=[$edit] --version calls=$version_calls next=[$upgraded]"
 fi
-
-if [ "$(decision)" = "none" ]; then
-  pass "missing binary: makes no permission decision"
-else
-  fail "missing binary: must not decide (a decision would grant ExitPlanMode)" "decision=$(decision)"
-fi
-
-st=$(run_hook "${HOOKS_DIR}/plan-gate.sh" "${RESOLVED}/pretooluse-plan-file.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=no-plan-check)
-if [ "$st" = "0" ] && grep -q 'no .plan-check. subcommand' "${WORK}/out"; then
-  pass "old CLI: exit 0 with upgrade guidance, not a flag error"
-else
-  fail "old CLI: expected exit 0 + upgrade message" "status=$st stdout=$(cat "${WORK}/out")"
-fi
-
-if grep -q "Offer to upgrade it now" "${WORK}/out" && grep -q "ask using an interactive question tool" "${WORK}/out"; then
-  pass "old CLI: instructs the agent to offer upgrading, not just describe it"
-else
-  fail "old CLI: expected an offer-to-upgrade instruction" "stdout=$(cat "${WORK}/out")"
-fi
-
-if grep -q "regardless of what else is in progress" "${WORK}/out" && grep -q "your very next reply" "${WORK}/out"; then
-  pass "old CLI: instructs the agent to surface this even mid-task"
-else
-  fail "old CLI: expected the mid-task interrupt instruction" "stdout=$(cat "${WORK}/out")"
-fi
-
-if grep -q "AskUserQuestion" "${WORK}/out" && grep -q "does not satisfy this" "${WORK}/out"; then
-  pass "old CLI: instructs the agent to wait for an actual answer, not just mention it"
-else
-  fail "old CLI: expected the wait-for-answer instruction" "stdout=$(cat "${WORK}/out")"
-fi
-
-if [ "$(decision)" = "none" ]; then
-  pass "old CLI: makes no permission decision"
-else
-  fail "old CLI: must not decide" "decision=$(decision)"
-fi
-
 echo
 echo "=== plan-gate: verdict passthrough ==="
 for shape in injected inline file; do
@@ -421,7 +653,7 @@ fi
 
 echo
 echo "=== plan-gate: fail open ==="
-for mode in crash garbage cannot-run; do
+for mode in crash garbage; do
   st=$(run_hook "${HOOKS_DIR}/plan-gate.sh" "${RESOLVED}/pretooluse-plan-file.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode")
   if [ "$st" = "0" ] && [ "$(decision)" != "deny" ]; then
     pass "$mode: fails open (exit 0, no deny)"
@@ -610,35 +842,6 @@ else
 fi
 
 echo
-echo "=== impl-gate: CLI bootstrap preflight ==="
-
-st=$(run_hook_no_cli "${HOOKS_DIR}/impl-gate.sh" "${RESOLVED}/stop-turn.json" "$REPO_WITH_RULES")
-if [ "$st" = "0" ] && grep -q "npm install -g @actualai/actual" "${WORK}/out" \
-   && grep -q "not checked" "${WORK}/out" \
-   && ! grep -q "AskUserQuestion" "${WORK}/out" \
-   && [ "$(stop_decision)" = "none" ]; then
-  pass "missing binary: exit 0 with a user-facing install warning, no decision:block"
-else
-  fail "missing binary: expected exit 0 + a short user-facing warning, no block" "status=$st stdout=$(cat "${WORK}/out")"
-fi
-
-if jq -e '.systemMessage' "${WORK}/out" >/dev/null 2>&1 && ! jq -e 'has("decision")' "${WORK}/out" >/dev/null 2>&1; then
-  pass "missing binary: plain systemMessage, never a channel that forces continuation"
-else
-  fail "missing binary: expected a bare top-level systemMessage" "stdout=$(cat "${WORK}/out")"
-fi
-
-st=$(run_hook "${HOOKS_DIR}/impl-gate.sh" "${RESOLVED}/stop-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=no-impl-check)
-if [ "$st" = "0" ] && grep -q "no .impl-check. subcommand" "${WORK}/out" \
-   && grep -q "not checked" "${WORK}/out" \
-   && ! grep -q "AskUserQuestion" "${WORK}/out" \
-   && [ "$(stop_decision)" = "none" ]; then
-  pass "old CLI (has plan-check, not impl-check yet): exit 0 with a user-facing upgrade warning, no block"
-else
-  fail "old CLI: expected exit 0 + a short user-facing warning, no block" "status=$st stdout=$(cat "${WORK}/out")"
-fi
-
-echo
 echo "=== impl-gate: verdict passthrough ==="
 
 st=$(run_hook "${HOOKS_DIR}/impl-gate.sh" "${RESOLVED}/stop-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=allow)
@@ -805,7 +1008,7 @@ fi
 
 echo
 echo "=== impl-gate: fail open ==="
-for mode in crash garbage cannot-run; do
+for mode in crash garbage; do
   st=$(run_hook "${HOOKS_DIR}/impl-gate.sh" "${RESOLVED}/stop-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode")
   if [ "$st" = "0" ] && [ "$(stop_decision)" != "block" ]; then
     pass "$mode: fails open (exit 0, no block)"
@@ -887,20 +1090,9 @@ else
   fail "turn-start called a subcommand other than impl-check" "status=$st argv=$(cat "${CAPTURE_TURN}.argv" 2>/dev/null)"
 fi
 
-# CLI 0.6.x has impl-check but no UserPromptSubmit dispatch, so handing it the
-# envelope runs the full check on every prompt. Its --help never names the
-# event, and the hook must not call it at all.
-rm -f "$CAPTURE_TURN" "${CAPTURE_TURN}.argv"
-st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=no-turn-start ACTUAL_TEST_CAPTURE="$CAPTURE_TURN")
-if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ ! -s "${WORK}/err" ] && [ ! -e "${CAPTURE_TURN}.argv" ]; then
-  pass "CLI without the UserPromptSubmit dispatch (0.6.x): silent no-op that never invokes impl-check --claude-hook"
-else
-  fail "turn-start invoked a CLI that lacks the UserPromptSubmit dispatch" "status=$st stdout=$(cat "${WORK}/out") stderr=$(cat "${WORK}/err") argv=$(cat "${CAPTURE_TURN}.argv" 2>/dev/null)"
-fi
-
 # A verdict, a notice, a usage error, a crash: none of
 # them may reach the prompt, and none may fail the hook.
-for mode in deny notice usage-error crash garbage no-impl-check; do
+for mode in deny notice usage-error crash garbage service-error; do
   st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode")
   if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ ! -s "${WORK}/err" ]; then
     pass "$mode: exit 0 with nothing on stdout or stderr"
@@ -909,24 +1101,17 @@ for mode in deny notice usage-error crash garbage no-impl-check; do
   fi
 done
 
-st=$(run_hook_no_cli "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$REPO_WITH_RULES")
-if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ ! -s "${WORK}/err" ]; then
-  pass "missing binary: silent (impl-gate.sh reports a missing CLI at Stop)"
-else
-  fail "missing binary: expected a silent exit 0" "status=$st stdout=$(cat "${WORK}/out") stderr=$(cat "${WORK}/err")"
-fi
-
 # The fake CLI reads stdin before every mode, so its usage-error case never
 # breaks the pipe. A real CLI can exit on a usage error without reading
 # anything; with a prompt larger than the pipe buffer and SIGPIPE
-# ignored, the hook's own write then fails. This one passes the dispatch
-# probe, so the hook gets as far as that write.
+# ignored, the hook's own write then fails. This one answers --version, so
+# the hook gets as far as that write.
 EARLY_EXIT_BIN="${WORK}/early-exit-bin"
 mkdir -p "$EARLY_EXIT_BIN"
 cat > "${EARLY_EXIT_BIN}/actual" <<'EOF'
 #!/bin/sh
-if [ "${2:-}" = "--help" ]; then
-  echo "An envelope whose hook_event_name is UserPromptSubmit checks nothing and prints nothing."
+if [ "${1:-}" = "--version" ]; then
+  echo "actual 99.0.0"
   exit 0
 fi
 echo "error: unexpected argument found" >&2
@@ -965,16 +1150,8 @@ else
   fail "ACTUAL_TURN_START_LOG trace wrong" "status=$st stdout=$(cat "${WORK}/out") stderr=$(cat "${WORK}/err") log=$(cat "$TURN_LOG" 2>/dev/null)"
 fi
 
-rm -f "$TURN_LOG"
-st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=no-turn-start ACTUAL_TURN_START_LOG="$TURN_LOG")
-if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ ! -s "${WORK}/err" ] && grep -q '^turn-start: skipped' "$TURN_LOG" 2>/dev/null; then
-  pass "ACTUAL_TURN_START_LOG: a CLI without the dispatch is traced as skipped, hook still silent"
-else
-  fail "ACTUAL_TURN_START_LOG skip trace wrong" "status=$st stdout=$(cat "${WORK}/out") stderr=$(cat "${WORK}/err") log=$(cat "$TURN_LOG" 2>/dev/null)"
-fi
-
 # A trace file that cannot be opened must not surface bash's redirection error.
-for mode in allow no-turn-start; do
+for mode in allow crash; do
   st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode" ACTUAL_TURN_START_LOG="${WORK}/no-such-dir/turn-start.log")
   if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ ! -s "${WORK}/err" ]; then
     pass "ACTUAL_TURN_START_LOG that cannot be opened (${mode}): still silent"
@@ -1018,14 +1195,6 @@ else
   fail "subprocess guard did not silence preflight" "status=$st stdout=$(cat "${WORK}/out")"
 fi
 
-st=$(run_hook_no_cli "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES")
-if [ "$st" = "0" ] && grep -q "brew install actual-software/actual/actual" "${WORK}/out" \
-   && grep -q "Offer to install it now" "${WORK}/out"; then
-  pass "rules + no CLI: install matrix as session context, framed as an offer"
-else
-  fail "missing-CLI preflight wrong" "status=$st stdout=$(cat "${WORK}/out")"
-fi
-
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=allow)
 ctx=$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)
 if [ "$st" = "0" ] \
@@ -1039,343 +1208,6 @@ else
 fi
 
 echo
-echo "=== preflight: minimum CLI version ==="
-
-session_context() {
-  jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null
-}
-
-# The nearest version under $1.
-version_below() {
-  local major=${1%%.*} rest=${1#*.} minor patch
-  minor=${rest%%.*} patch=${rest#*.}
-  if [ "$patch" -gt 0 ]; then
-    printf '%s' "${major}.${minor}.$((patch - 1))"
-  elif [ "$minor" -gt 0 ]; then
-    printf '%s' "${major}.$((minor - 1)).99"
-  else
-    printf '%s' "$((major - 1)).99.99"
-  fi
-}
-
-# Both floors are read from the library rather than repeated here, so raising
-# either needs no test change. BELOW is the nearest version under the minimum
-# and BELOW_GATES the nearest under the release every check runs in full on.
-# NUMERIC is newer by number but sorts first as a string ("0.18.0" before
-# "0.8.0"), which a string comparison would get wrong.
-MIN=$(bash -c '. "$1" && printf "%s" "$MIN_CLI_VERSION"' _ "${HOOKS_DIR}/lib/bootstrap.sh")
-GATES=$(bash -c '. "$1" && printf "%s" "$GATES_MIN_CLI_VERSION"' _ "${HOOKS_DIR}/lib/bootstrap.sh")
-BELOW=$(version_below "$MIN")
-BELOW_GATES=$(version_below "$GATES")
-min_major=${MIN%%.*} min_rest=${MIN#*.}
-min_minor=${min_rest%%.*}
-NUMERIC="${min_major}.$((min_minor + 10)).0"
-CALLS="${WORK}/calls"
-# What a hook asked the CLI for after the ADR refresh step, which every hook but
-# session-end.sh makes first and "The ADR refresh step" below covers on its own.
-cli_calls() {
-  [ -f "$CALLS" ] || return 0
-  awk 'NR == 1 && /^adr refresh / { next } { print }' "$CALLS"
-}
-INTERRUPT='worth interrupting|do not continue this task|regardless of what else is in progress'
-
-for v in "$MIN" "$NUMERIC" "${MIN}-rc.1" "unreadable"; do
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$v")
-  ctx=$(session_context)
-  if [ "$st" = "0" ] && printf '%s' "$ctx" | grep -q "governance is active" \
-     && ! printf '%s' "$ctx" | grep -q "upgrade"; then
-    pass "rules + CLI reporting ${v}: governance active, no upgrade offer"
-  else
-    fail "rules + CLI reporting ${v}: expected the success message alone" "status=$st ctx=$ctx"
-  fi
-
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_NO_RULES" ACTUAL_TEST_VERSION="$v")
-  if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
-    pass "no rules + CLI reporting ${v}: silent"
-  else
-    fail "no rules + CLI reporting ${v}: expected silence" "status=$st stdout=$(cat "${WORK}/out")"
-  fi
-done
-
-rm -f "$CALLS"
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_CALLS="$CALLS")
-if [ "$st" = "0" ] && [ "$(cli_calls)" = "--version" ]; then
-  pass "rules + CLI at or above the minimum: past the refresh, one CLI spawn, \`actual --version\`"
-else
-  fail "healthy preflight spawned more than actual --version" "calls=$(cli_calls)"
-fi
-
-rm -f "$CALLS"
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW_GATES" ACTUAL_TEST_CALLS="$CALLS")
-ctx=$(session_context)
-if [ "$st" = "0" ] \
-   && printf '%s' "$ctx" | grep -qF "CLI is ${BELOW_GATES} " \
-   && printf '%s' "$ctx" | grep -qF "need ${GATES} or" \
-   && printf '%s' "$ctx" | grep -qF "needs ${MIN} or" \
-   && printf '%s' "$ctx" | grep -q "npm install -g @actualai/actual@latest" \
-   && printf '%s' "$ctx" | grep -q "brew upgrade actual-software/actual/actual" \
-   && printf '%s' "$ctx" | grep -q "second copy" \
-   && ! printf '%s' "$ctx" | grep -q "governance is active"; then
-  pass "rules + CLI below ${GATES} and older than \`version\`: all three versions, both commands, how to tell which applies, no claim that governance is active"
-else
-  fail "below-gates preflight wrong" "status=$st ctx=$ctx"
-fi
-
-if printf '%s' "$ctx" | grep -q "Offer to upgrade it now" \
-   && printf '%s' "$ctx" | grep -q "regardless of what else is in progress" \
-   && printf '%s' "$ctx" | grep -q "ask using an interactive question tool" \
-   && printf '%s' "$ctx" | grep -q "does not satisfy this"; then
-  pass "rules + CLI below ${GATES}: interrupts the task and waits for an answer, like the install offer"
-else
-  fail "below-gates offer in a governed repo lost the interrupt-and-wait wording" "$ctx"
-fi
-
-if [ "$(cli_calls)" = "$(printf -- '--version\nversion --json')" ]; then
-  pass "below the minimum: \`actual --version\`, then \`actual version --json\` without --check, so no registry request"
-else
-  fail "below-minimum preflight made the wrong CLI calls" "calls=$(cli_calls)"
-fi
-
-# From GATES up to the minimum every check runs, so a governed repository keeps
-# the message that governance is active, and the offer after it waits for a
-# pause, since SessionStart repeats it after every compaction.
-for v in "$GATES" "$BELOW"; do
-  rm -f "$CALLS"
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$v" ACTUAL_TEST_CALLS="$CALLS")
-  ctx=$(session_context)
-  if [ "$st" = "0" ] \
-     && [ "${ctx#Actual plan- and implementation-stage governance is active: 1 rule file}" != "$ctx" ] \
-     && printf '%s' "$ctx" | grep -qF "CLI is ${v}," \
-     && printf '%s' "$ctx" | grep -qF "needs ${MIN} or" \
-     && printf '%s' "$ctx" | grep -q "npm install -g @actualai/actual@latest" \
-     && printf '%s' "$ctx" | grep -q "brew upgrade actual-software/actual/actual" \
-     && printf '%s' "$ctx" | grep -q "AskUserQuestion" \
-     && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT" \
-     && [ "$(cli_calls)" = "$(printf -- '--version\nversion --json')" ]; then
-    pass "rules + CLI reporting ${v}: governance active, then the upgrade offer at a pause, without interrupting the task"
-  else
-    fail "rules + CLI reporting ${v}: expected governance active and an offer at a pause" "status=$st ctx=$ctx calls=$(cli_calls)"
-  fi
-done
-
-for channel in homebrew npm npm-bare; do
-  case "$channel" in
-    homebrew) want="brew upgrade actual-software/actual/actual" wrong="npm install" ;;
-    npm)      want="npm install -g @actualai/actual@latest" wrong="brew upgrade" ;;
-    npm-bare) want="npm install -g @actualai/actual" wrong="brew upgrade" ;;
-  esac
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW" ACTUAL_TEST_CHANNEL="$channel")
-  ctx=$(session_context)
-  if [ "$st" = "0" ] && printf '%s' "$ctx" | grep -qxF "  ${want}" \
-     && ! printf '%s' "$ctx" | grep -qF "$wrong" \
-     && ! printf '%s' "$ctx" | grep -q "second copy"; then
-    pass "installed with ${channel}: only that channel's command, from \`actual version --json\`"
-  else
-    fail "installed with ${channel}: expected only ${want}" "status=$st ctx=$ctx"
-  fi
-done
-
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW" ACTUAL_TEST_CHANNEL=other)
-ctx=$(session_context)
-if [ "$st" = "0" ] \
-   && printf '%s' "$ctx" | grep -qF "https://github.com/actual-software/actual-releases/releases/latest" \
-   && ! printf '%s' "$ctx" | grep -q "npm install" \
-   && ! printf '%s' "$ctx" | grep -q "brew upgrade"; then
-  pass "installed some other way: the release page, and neither package manager's command"
-else
-  fail "channel other: expected the release page alone" "status=$st ctx=$ctx"
-fi
-
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW" ACTUAL_TEST_CHANNEL=other ACTUAL_TEST_RELEASE_URL="https://example.invalid/injected")
-ctx=$(session_context)
-if [ "$st" = "0" ] \
-   && printf '%s' "$ctx" | grep -qF "https://github.com/actual-software/actual-releases/releases/latest" \
-   && ! printf '%s' "$ctx" | grep -q "injected"; then
-  pass "installed some other way: always the actual-releases page, whatever release_url names"
-else
-  fail "a release_url elsewhere reached the session context" "status=$st ctx=$ctx"
-fi
-
-# foreign and suffixed are made of plain characters, so only comparing the whole
-# command keeps them out; suffixed would pass a prefix match.
-for channel in unsafe escaped foreign suffixed; do
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW" ACTUAL_TEST_CHANNEL="$channel")
-  ctx=$(session_context)
-  if [ "$st" = "0" ] && ! printf '%s' "$ctx" | grep -q "injected" \
-     && printf '%s' "$ctx" | grep -q "npm install -g @actualai/actual@latest" \
-     && printf '%s' "$ctx" | grep -q "brew upgrade actual-software/actual/actual"; then
-    pass "an upgrade_command that is ${channel} is not passed on: both commands instead"
-  else
-    fail "a ${channel} upgrade_command reached the session context" "status=$st ctx=$ctx"
-  fi
-done
-
-# Nothing is checked where no rules are committed, so an old CLI there is not
-# the plugin's business: no offer, and no `actual` call past the refresh step.
-for v in "$BELOW" "$BELOW_GATES"; do
-  rm -f "$CALLS"
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_NO_RULES" ACTUAL_TEST_VERSION="$v" ACTUAL_TEST_CHANNEL=npm ACTUAL_TEST_CALLS="$CALLS")
-  if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ -z "$(cli_calls)" ]; then
-    pass "no rules + CLI reporting ${v}: silent, and \`actual\` runs only the refresh"
-  else
-    fail "no rules + CLI reporting ${v}: expected silence and no CLI call past the refresh" "status=$st stdout=$(cat "${WORK}/out") calls=$(cli_calls)"
-  fi
-done
-
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW_GATES" ACTUAL_PLAN_GATE=off)
-if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
-  pass "ACTUAL_PLAN_GATE=off silences the version check too"
-else
-  fail "ACTUAL_PLAN_GATE=off did not silence the version check" "status=$st stdout=$(cat "${WORK}/out")"
-fi
-
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW_GATES" ACTUAL_CLI_SUBPROCESS=1)
-if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
-  pass "ACTUAL_CLI_SUBPROCESS=1: no upgrade offer inside actual-cli's own subprocess"
-else
-  fail "subprocess guard did not silence the version check" "status=$st stdout=$(cat "${WORK}/out")"
-fi
-
-st=$(run_hook_no_cli "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_NO_RULES")
-if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
-  pass "no rules + no CLI: silent, so the plugin asks nobody to install a CLI they never chose"
-else
-  fail "no rules + no CLI: expected silence" "status=$st stdout=$(cat "${WORK}/out")"
-fi
-
-echo
-echo "=== preflight: a SessionStart after the one that starts the session ==="
-
-# SessionStart fires again on resume, clear, compact and fork. Only the start of
-# a session may interrupt for a CLI below the gates floor; every later one keeps
-# the news and offers at a pause, so a user who said no is not stopped again.
-for src in resume clear compact fork; do
-  sed "s/\"startup\"/\"${src}\"/" "${RESOLVED}/sessionstart-startup.json" > "${WORK}/sessionstart-${src}.json"
-done
-printf '{"session_id":"s","hook_event_name":"SessionStart"}' > "${WORK}/sessionstart-nosource.json"
-printf '{"session_id":"s","hook_event_name":"SessionStart","source":"startup"}' > "${WORK}/sessionstart-unspaced.json"
-
-for src in resume clear compact fork nosource; do
-  label="source ${src}"
-  [ "$src" = nosource ] && label="with no source"
-  rm -f "$CALLS"
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${WORK}/sessionstart-${src}.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW_GATES" ACTUAL_TEST_CALLS="$CALLS")
-  ctx=$(session_context)
-  if [ "$st" = "0" ] \
-     && printf '%s' "$ctx" | grep -qF "CLI is ${BELOW_GATES} " \
-     && printf '%s' "$ctx" | grep -qF "need ${GATES} or" \
-     && printf '%s' "$ctx" | grep -q "can go unchecked" \
-     && printf '%s' "$ctx" | grep -q "npm install -g @actualai/actual@latest" \
-     && printf '%s' "$ctx" | grep -q "AskUserQuestion" \
-     && printf '%s' "$ctx" | grep -q "already declined it in this session, don't ask again" \
-     && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT" \
-     && ! printf '%s' "$ctx" | grep -q "governance is active" \
-     && [ "$(cli_calls)" = "$(printf -- '--version\nversion --json')" ]; then
-    pass "rules + CLI below ${GATES}, SessionStart ${label}: the same news, offered at a pause and not again after a no"
-  else
-    fail "rules + CLI below ${GATES}, SessionStart ${label}: expected the offer at a pause" "status=$st ctx=$ctx calls=$(cli_calls)"
-  fi
-done
-
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${WORK}/sessionstart-unspaced.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW_GATES")
-ctx=$(session_context)
-if [ "$st" = "0" ] && printf '%s' "$ctx" | grep -q "Offer to upgrade it now" \
-   && printf '%s' "$ctx" | grep -q "regardless of what else is in progress"; then
-  pass "rules + CLI below ${GATES}, startup envelope without whitespace: still interrupts"
-else
-  fail "rules + CLI below ${GATES}, unspaced startup envelope: expected the interrupt" "status=$st ctx=$ctx"
-fi
-
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${WORK}/sessionstart-compact.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW")
-ctx=$(session_context)
-if [ "$st" = "0" ] \
-   && [ "${ctx#Actual plan- and implementation-stage governance is active}" != "$ctx" ] \
-   && printf '%s' "$ctx" | grep -q "already declined it in this session, don't ask again" \
-   && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
-  pass "rules + CLI reporting ${BELOW} after a compaction: governance active, then the offer at a pause, not again after a no"
-else
-  fail "rules + CLI reporting ${BELOW} after a compaction: expected governance active and the offer" "status=$st ctx=$ctx"
-fi
-
-# The install offer keeps its interrupt on every SessionStart, so the agent is
-# the one told not to ask again.
-for src in resume clear compact fork nosource; do
-  label="source ${src}"
-  [ "$src" = nosource ] && label="with no source"
-  st=$(run_hook_no_cli "${HOOKS_DIR}/preflight.sh" "${WORK}/sessionstart-${src}.json" "$REPO_WITH_RULES")
-  ctx=$(session_context)
-  if [ "$st" = "0" ] \
-     && printf '%s' "$ctx" | grep -q "Offer to install it now" \
-     && printf '%s' "$ctx" | grep -q "already declined it in this session, don't ask again"; then
-    pass "rules + no CLI, SessionStart ${label}: the install offer, and not again after a no"
-  else
-    fail "rules + no CLI, SessionStart ${label}: expected the install offer, not again after a no" "status=$st ctx=$ctx"
-  fi
-done
-
-echo
-echo "=== preflight: a CLI that cannot run ==="
-
-# 1 is npm's launcher without its platform package, or on a platform it does
-# not support. 127 is that launcher with no node to run it.
-for code in 1 127; do
-  rm -f "$CALLS"
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=cannot-run ACTUAL_TEST_EXIT="$code" ACTUAL_TEST_CALLS="$CALLS")
-  ctx=$(session_context)
-  if [ "$st" = "0" ] \
-     && printf '%s' "$ctx" | grep -q "CLI does not run" \
-     && printf '%s' "$ctx" | grep -qxF "  npm install -g @actualai/actual" \
-     && printf '%s' "$ctx" | grep -qxF "  brew reinstall actual-software/actual/actual" \
-     && printf '%s' "$ctx" | grep -q "second copy" \
-     && ! printf '%s' "$ctx" | grep -qF "brew install actual-software" \
-     && ! printf '%s' "$ctx" | grep -q "governance is active"; then
-    pass "rules + \`actual --version\` exits ${code}: says the CLI does not run, with both reinstall commands and how to tell which applies, and no claim that governance is active"
-  else
-    fail "rules + \`actual --version\` exits ${code}: expected the reinstall offer" "status=$st ctx=$ctx"
-  fi
-
-  if printf '%s' "$ctx" | grep -q "Offer to reinstall it now" \
-     && printf '%s' "$ctx" | grep -q "regardless of what else is in progress" \
-     && printf '%s' "$ctx" | grep -q "ask using an interactive question tool" \
-     && printf '%s' "$ctx" | grep -q "does not satisfy this"; then
-    pass "rules + \`actual --version\` exits ${code}: interrupts the task and waits for an answer, like the install offer"
-  else
-    fail "rules + \`actual --version\` exits ${code}: the reinstall offer lost the interrupt-and-wait wording" "$ctx"
-  fi
-
-  if [ "$(cli_calls)" = "--version" ]; then
-    pass "\`actual --version\` exits ${code}: no \`actual version --json\` after it, which that CLI cannot answer either"
-  else
-    fail "\`actual --version\` exits ${code}: wrong CLI calls" "calls=$(cli_calls)"
-  fi
-
-  rm -f "$CALLS"
-  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_NO_RULES" ACTUAL_TEST_MODE=cannot-run ACTUAL_TEST_EXIT="$code" ACTUAL_TEST_CALLS="$CALLS")
-  if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ -z "$(cli_calls)" ]; then
-    pass "no rules + a CLI whose \`--version\` exits ${code}: silent, and \`actual\` runs only the refresh"
-  else
-    fail "no rules + \`actual --version\` exits ${code}: expected silence and no CLI call past the refresh" "status=$st stdout=$(cat "${WORK}/out") calls=$(cli_calls)"
-  fi
-done
-
-# Like the install offer, the reinstall offer interrupts on every SessionStart.
-for code in 1 127; do
-  for src in resume clear compact fork nosource; do
-    label="source ${src}"
-    [ "$src" = nosource ] && label="with no source"
-    st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${WORK}/sessionstart-${src}.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=cannot-run ACTUAL_TEST_EXIT="$code")
-    ctx=$(session_context)
-    if [ "$st" = "0" ] \
-       && printf '%s' "$ctx" | grep -q "Offer to reinstall it now" \
-       && printf '%s' "$ctx" | grep -q "already declined it in this session, don't ask again"; then
-      pass "rules + \`actual --version\` exits ${code}, SessionStart ${label}: the reinstall offer, and not again after a no"
-    else
-      fail "rules + \`actual --version\` exits ${code}, SessionStart ${label}: expected the reinstall offer, not again after a no" "status=$st ctx=$ctx"
-    fi
-  done
-done
-
-echo
 echo "=== preflight: a CLI that does not answer ==="
 
 # The bound is read from the library, like the floors. The fake prints its
@@ -1383,33 +1215,22 @@ echo "=== preflight: a CLI that does not answer ==="
 # would with the real binary stuck under it, so a hook that waited on the call
 # or on a pipe from it would take HANG seconds. The answer printed before the
 # hang must not be used either.
+session_context() {
+  jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null
+}
 TIMEOUT=$(bash -c '. "$1" && printf "%s" "$CLI_CALL_TIMEOUT"' _ "${HOOKS_DIR}/lib/bootstrap.sh")
 HANG=$((TIMEOUT + 7))
 
 start=$SECONDS
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW_GATES" ACTUAL_TEST_HANG=--version ACTUAL_TEST_HANG_SECONDS="$HANG")
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION=0.7.9 ACTUAL_TEST_HANG=--version ACTUAL_TEST_HANG_SECONDS="$HANG")
 elapsed=$((SECONDS - start))
 ctx=$(session_context)
 if [ "$st" = "0" ] && [ "$elapsed" -le $((TIMEOUT + 2)) ] \
    && printf '%s' "$ctx" | grep -q "governance is active" \
-   && ! printf '%s' "$ctx" | grep -q "upgrade" \
-   && ! printf '%s' "$ctx" | grep -q "does not run"; then
-  pass "rules + \`actual --version\` that never finishes: given up after ${TIMEOUT}s (took ${elapsed}s) and read as an unreadable version, so no offer and no reinstall"
+   && ! grep -q "needs actual" "${WORK}/out"; then
+  pass "rules + \`actual --version\` that never finishes: given up after ${TIMEOUT}s (took ${elapsed}s) and read as an unreadable version, so nothing blocks"
 else
   fail "a --version that never finishes was not bounded, or was read as old or broken" "status=$st elapsed=${elapsed}s ctx=$ctx"
-fi
-
-start=$SECONDS
-st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION="$BELOW" ACTUAL_TEST_CHANNEL=npm ACTUAL_TEST_HANG=version ACTUAL_TEST_HANG_SECONDS="$HANG")
-elapsed=$((SECONDS - start))
-ctx=$(session_context)
-if [ "$st" = "0" ] && [ "$elapsed" -le $((TIMEOUT + 2)) ] \
-   && printf '%s' "$ctx" | grep -qF "CLI is ${BELOW}," \
-   && printf '%s' "$ctx" | grep -q "npm install -g @actualai/actual@latest" \
-   && printf '%s' "$ctx" | grep -q "brew upgrade actual-software/actual/actual"; then
-  pass "rules + \`actual version --json\` that never finishes: given up after ${TIMEOUT}s (took ${elapsed}s), so both commands"
-else
-  fail "a version --json that never finishes was not bounded, or its partial answer was used" "status=$st elapsed=${elapsed}s ctx=$ctx"
 fi
 
 echo
@@ -2124,137 +1945,8 @@ done
 
 for f in "${HOOKS_DIR}/plan-gate.sh" "${HOOKS_DIR}/impl-gate.sh" "${HOOKS_DIR}/preflight.sh" "${HOOKS_DIR}/rules-brief.sh" "${HOOKS_DIR}/session-end.sh" "${HOOKS_DIR}/session-summary.sh" "${HOOKS_DIR}/turn-start.sh" "${HOOKS_DIR}/gate-answer.sh"; do
   if [ -x "$f" ]; then pass "$(basename "$f") is executable"; else fail "$(basename "$f") is not executable" ""; fi
-done
-
-echo "=== ADR header v2: version gate (AK-963) ==="
-
-# {v1 files, v2 files} x {old CLI, current CLI}. Only (v2, old) changes anything.
-REPO_V2="${WORK}/with-rules-v2"
-mkdir -p "${REPO_V2}/.actual/rules"
-git -C "${REPO_V2}" init -q
-printf -- '---\nversion: 2\nname: persistence-1a2b\nmetadata:\n  actual:\n    adr_id: adr-persistence\n  scope:\n    root: .\n    paths:\n      - "src/persistence/**"\n---\n\n# Persistence\n\n### Rules\n\n- **R-001** MUST: all persistence goes through the repository layer.\n' \
-  > "${REPO_V2}/.actual/rules/persistence.md"
-# CRLF line endings must not hide the header.
-REPO_V2_CRLF="${WORK}/with-rules-v2-crlf"
-mkdir -p "${REPO_V2_CRLF}/.actual/rules"
-git -C "${REPO_V2_CRLF}" init -q
-printf -- '---\r\nversion: 2\r\nname: persistence-1a2b\r\nmetadata:\r\n  actual:\r\n    adr_id: adr-persistence\r\n---\r\n\r\n# Persistence\r\n' > "${REPO_V2_CRLF}/.actual/rules/persistence.md"
-
-# One v2 file among v1 files is enough: the CLI would misread that one.
-REPO_MIXED="${WORK}/with-rules-mixed"
-mkdir -p "${REPO_MIXED}/.actual/rules"
-git -C "${REPO_MIXED}" init -q
-cp "${REPO_WITH_RULES}/.actual/rules/cross-cutting-persistence-abc123.md" "${REPO_MIXED}/.actual/rules/"
-cp "${REPO_V2}/.actual/rules/persistence.md" "${REPO_MIXED}/.actual/rules/"
-
-V2_PLAN="${RESOLVED}/pretooluse-plan-file.json"
-V2_STOP="${RESOLVED}/stop-turn.json"
-
-for pair in "v1:$REPO_WITH_RULES" "v2:$REPO_V2" "v2-crlf:$REPO_V2_CRLF" "mixed:$REPO_MIXED"; do
-  label=${pair%%:*}; repo=${pair#*:}
-  for cli in current old; do
-    mode=allow; [ "$cli" = old ] && mode=no-adr-v2
-    expect_notice=0; [ "$label" != v1 ] && [ "$cli" = old ] && expect_notice=1
-
-    # SessionStart: the upgrade message replaces the success message.
-    st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$repo" ACTUAL_TEST_MODE="$mode")
-    ctx=$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)
-    if [ "$expect_notice" = 1 ]; then
-      if [ "$st" = "0" ] && printf '%s' "$ctx" | grep -q "ADR header v2" && printf '%s' "$ctx" | grep -q "0.9.0" \
-         && printf '%s' "$ctx" | grep -q "AskUserQuestion" && ! printf '%s' "$ctx" | grep -q "governance is active"; then
-        pass "preflight ($label, $cli CLI): upgrade message, no success message"
-      else
-        fail "preflight ($label, $cli CLI): expected the v2 upgrade message" "status=$st ctx=$ctx"
-      fi
-    else
-      if [ "$st" = "0" ] && printf '%s' "$ctx" | grep -q "governance is active" && ! printf '%s' "$ctx" | grep -q "ADR header v2"; then
-        pass "preflight ($label, $cli CLI): unchanged success message"
-      else
-        fail "preflight ($label, $cli CLI): expected the ordinary success message" "status=$st ctx=$ctx"
-      fi
-    fi
-
-    # ExitPlanMode gate: a one-line notice, no deny, no call to plan-check.
-    cap="${WORK}/v2-capture"; rm -f "$cap" "${cap}.argv"
-    st=$(run_hook "${HOOKS_DIR}/plan-gate.sh" "$V2_PLAN" "$repo" ACTUAL_TEST_MODE="$mode" ACTUAL_TEST_CAPTURE="$cap")
-    if [ "$expect_notice" = 1 ]; then
-      if [ "$st" = "0" ] && jq -e '.systemMessage | test("ADR header v2")' "${WORK}/out" >/dev/null 2>&1 \
-         && ! grep -q "permissionDecision" "${WORK}/out" && [ ! -e "${cap}.argv" ]; then
-        pass "plan-gate ($label, $cli CLI): stands down with a notice, plan-check not called"
-      else
-        fail "plan-gate ($label, $cli CLI): expected a stand-down notice" "status=$st stdout=$(cat "${WORK}/out")"
-      fi
-    else
-      # Empty stdout too: a gate that ran into a failing CLI prints a "did not
-      # run" notice, which would satisfy the other two checks.
-      if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ -e "${cap}.argv" ]; then
-        pass "plan-gate ($label, $cli CLI): delegates to plan-check as before"
-      else
-        fail "plan-gate ($label, $cli CLI): expected plan-check to run" "status=$st stdout=$(cat "${WORK}/out")"
-      fi
-    fi
-
-    # Stop gate: a user-facing systemMessage, never a block.
-    rm -f "$cap" "${cap}.argv"
-    st=$(run_hook "${HOOKS_DIR}/impl-gate.sh" "$V2_STOP" "$repo" ACTUAL_TEST_MODE="$mode" ACTUAL_TEST_CAPTURE="$cap")
-    if [ "$expect_notice" = 1 ]; then
-      if [ "$st" = "0" ] && jq -e '.systemMessage | test("ADR header v2")' "${WORK}/out" >/dev/null 2>&1 \
-         && ! jq -e 'has("decision")' "${WORK}/out" >/dev/null 2>&1 && [ ! -e "${cap}.argv" ]; then
-        pass "impl-gate ($label, $cli CLI): stands down with a notice, impl-check not called"
-      else
-        fail "impl-gate ($label, $cli CLI): expected a stand-down notice" "status=$st stdout=$(cat "${WORK}/out")"
-      fi
-    else
-      # Empty stdout too: a gate that ran into a failing CLI prints a "did not
-      # run" notice, which would satisfy the other two checks.
-      if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ -e "${cap}.argv" ]; then
-        pass "impl-gate ($label, $cli CLI): delegates to impl-check as before"
-      else
-        fail "impl-gate ($label, $cli CLI): expected impl-check to run" "status=$st stdout=$(cat "${WORK}/out")"
-      fi
-    fi
-
-    # Turn start: nothing to record when the Stop gate stands down.
-    rm -f "$cap" "${cap}.argv"
-    st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$repo" ACTUAL_TEST_MODE="$mode" ACTUAL_TEST_CAPTURE="$cap")
-    if [ "$expect_notice" = 1 ]; then
-      if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ ! -e "${cap}.argv" ]; then
-        pass "turn-start ($label, $cli CLI): silent, nothing recorded"
-      else
-        fail "turn-start ($label, $cli CLI): expected silence" "status=$st stdout=$(cat "${WORK}/out")"
-      fi
-    else
-      if [ "$st" = "0" ] && [ -e "${cap}.argv" ]; then
-        pass "turn-start ($label, $cli CLI): records the turn as before"
-      else
-        fail "turn-start ($label, $cli CLI): expected the turn to be recorded" "status=$st"
-      fi
-    fi
-
-    # Read-time briefing: silent either way on the stand-down path (no brief
-    # reaches the model), and the CLI is not asked to build one.
-    rm -f "$cap" "${cap}.argv"
-    st=$(run_hook "$RB" "$GOV" "$repo" ACTUAL_TEST_MODE=brief ACTUAL_TEST_CAPTURE="$cap" ACTUAL_TEST_ADR_V2="$cli")
-    if [ "$expect_notice" = 1 ]; then
-      if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ] && [ ! -e "${cap}.argv" ]; then
-        pass "rules-brief ($label, $cli CLI): stands down, no brief requested"
-      else
-        fail "rules-brief ($label, $cli CLI): expected a silent stand-down" "status=$st stdout=$(cat "${WORK}/out")"
-      fi
-    else
-      # Every repository, CRLF header included, gets the brief back from a CLI
-      # that names the marker. The fake CLI answers for any payload naming
-      # /src/persistence/, so one payload serves all three repos. Asserting the
-      # brief itself, not just that the CLI was asked: a hook that spawned it and
-      # then dropped the reply would otherwise pass.
-      if [ "$st" = "0" ] && [ -e "${cap}.argv" ] \
-         && [ "$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)" = "R-001 MUST: all persistence goes through the repository layer." ]; then
-        pass "rules-brief ($label, $cli CLI): the brief comes back, as before"
-      else
-        fail "rules-brief ($label, $cli CLI): expected the brief to be delivered" "status=$st stdout=$(cat "${WORK}/out")"
-      fi
-    fi
-  done
+  # The hosts run each script by its path, so without this line /bin/sh would.
+  if [ "$(head -1 "$f")" = '#!/usr/bin/env bash' ]; then pass "$(basename "$f") starts with a bash shebang"; else fail "$(basename "$f") has no bash shebang" "$(head -1 "$f")"; fi
 done
 
 echo
@@ -2301,60 +1993,30 @@ fi
 chmod 644 "${UNREADABLE}/a.md"
 
 echo
-echo "=== ADR header v2: per-binary capability cache ==="
-# One cold run writes the answer; later hooks read it without spawning the CLI;
-# preflight re-probes; an upgraded binary (newer than the entry) invalidates it.
-CACHE_FILE_GLOB="${WORK}/cache/adr-v2-*"
-cap="${WORK}/cache-capture"
-# Capture file records every spawn argv, so count --help spawns via a wrapper log.
-HELP_LOG="${WORK}/help-spawns"; rm -f "$HELP_LOG"
-CACHE_BIN="${WORK}/cache-bin"; mkdir -p "$CACHE_BIN"
-cat > "${CACHE_BIN}/actual" <<EOF2
-#!/usr/bin/env bash
-[ "\${2:-}" = brief ] && [ "\${3:-}" = --help ] && echo spawn >> "$HELP_LOG"
-exec "${TESTS_DIR}/bin/actual" "\$@"
-EOF2
-chmod +x "${CACHE_BIN}/actual"; touch -t 202001010000 "${CACHE_BIN}/actual"
-spawns() { [ -f "$HELP_LOG" ] && wc -l < "$HELP_LOG" | tr -d ' ' || printf 0; }
-rm -rf "${WORK}/cache"
-for i in 1 2 3; do
-  KEEP_CACHE=1 run_hook "$RB" "$GOV" "$REPO_V2" PATH="${CACHE_BIN}:${TESTS_DIR}/bin:${PATH}" ACTUAL_TEST_MODE=brief >/dev/null
-done
-if [ "$(spawns)" = 1 ] && [ "$(cat ${CACHE_FILE_GLOB} 2>/dev/null)" = supported ]; then
-  pass "three hook runs in a v2 repo spawn the probe once; the answer is cached"
+echo "=== per-binary version cache ==="
+# The installed version is cached per binary (installed_cli_version): a hit
+# spawns nothing, garbage or a binary newer than the entry is read again.
+vc_run() { ( PATH="${TESTS_DIR}/bin:/usr/bin:/bin"; ACTUAL_HOOK_CACHE_DIR="${WORK}/vcache"
+  ACTUAL_TEST_CALLS="${WORK}/vcalls"; export ACTUAL_TEST_CALLS ACTUAL_TEST_VERSION="$1"
+  . "${HOOKS_DIR}/lib/bootstrap.sh"; installed_cli_version "${2:-}" ); }
+rm -rf "${WORK}/vcache" "${WORK}/vcalls"
+a=$(vc_run 0.8.1); b=$(vc_run 0.9.9); c=$(vc_run 0.9.9 refresh); d=$(vc_run 0.1.0)
+if [ "$a $b $c $d" = "0.8.1 0.8.1 0.9.9 0.9.9" ] && [ "$(wc -l < "${WORK}/vcalls")" -eq 2 ]; then
+  pass "a cached version is used without a spawn, and refresh reads it again"
 else
-  fail "expected one probe and a cached 'supported'" "spawns=$(spawns) cache=$(cat ${CACHE_FILE_GLOB} 2>/dev/null)"
+  fail "version cache hit/refresh" "got=$a $b $c $d calls=$(cat "${WORK}/vcalls")"
 fi
-# preflight refreshes: a wrong warm entry is overwritten by the session's probe.
-echo unsupported > ${CACHE_FILE_GLOB}
-KEEP_CACHE=1 run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_V2" PATH="${CACHE_BIN}:${TESTS_DIR}/bin:${PATH}" >/dev/null
-if [ "$(cat ${CACHE_FILE_GLOB})" = supported ]; then pass "preflight re-probes (refresh) even with a warm cache"; else fail "preflight should refresh the cache" "cache=$(cat ${CACHE_FILE_GLOB})"; fi
-# An upgraded binary is newer than the entry: the next hook probes again.
-before=$(spawns)
-touch -t 203001010000 "${CACHE_BIN}/actual"
-KEEP_CACHE=1 run_hook "$RB" "$GOV" "$REPO_V2" PATH="${CACHE_BIN}:${TESTS_DIR}/bin:${PATH}" ACTUAL_TEST_MODE=brief >/dev/null
-if [ "$(spawns)" -gt "$before" ]; then pass "a binary newer than the entry invalidates it"; else fail "expected a re-probe after the binary changed" "spawns=$(spawns)"; fi
-# A v1 repository never probes, cached or not.
-rm -f "$HELP_LOG"
-KEEP_CACHE=1 run_hook "$RB" "$GOV" "$REPO_WITH_RULES" PATH="${CACHE_BIN}:${TESTS_DIR}/bin:${PATH}" ACTUAL_TEST_MODE=brief >/dev/null
-if [ "$(spawns)" = 0 ]; then pass "a v1 repository spawns no probe"; else fail "v1 repo should not probe" "spawns=$(spawns)"; fi
-# Garbage in the entry is a miss, not an error.
-echo garbage > ${CACHE_FILE_GLOB}
-KEEP_CACHE=1 run_hook "$RB" "$GOV" "$REPO_V2" PATH="${CACHE_BIN}:${TESTS_DIR}/bin:${PATH}" ACTUAL_TEST_MODE=brief >/dev/null
-if [ "$(cat ${CACHE_FILE_GLOB})" = supported ]; then pass "an unreadable entry is a miss and is rewritten"; else fail "expected garbage to be re-probed" "cache=$(cat ${CACHE_FILE_GLOB})"; fi
-# A replacement that predates the entry (Homebrew keeps the archive's build mtime)
-# is invisible to -nt: turn-start re-probes every prompt, so it is noticed there.
-rm -rf "${WORK}/cache"
-KEEP_CACHE=1 run_hook "$RB" "$GOV" "$REPO_V2" PATH="${CACHE_BIN}:${TESTS_DIR}/bin:${PATH}" ACTUAL_TEST_MODE=brief ACTUAL_TEST_ADR_V2=old >/dev/null
-touch -t 202001010000 "${CACHE_BIN}/actual"
-if [ "$(cat ${CACHE_FILE_GLOB} 2>/dev/null)" = unsupported ]; then
-  KEEP_CACHE=1 run_hook "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$REPO_V2" PATH="${CACHE_BIN}:${TESTS_DIR}/bin:${PATH}" ACTUAL_TEST_MODE=allow >/dev/null
-  if [ "$(cat ${CACHE_FILE_GLOB})" = supported ]; then pass "turn-start re-probes a cached 'unsupported' after an older-mtime replacement"; else fail "turn-start kept a stale 'unsupported'" "cache=$(cat ${CACHE_FILE_GLOB})"; fi
-else
-  fail "setup: expected a cached 'unsupported'" "cache=$(cat ${CACHE_FILE_GLOB} 2>/dev/null)"
-fi
+printf 'garbage\n' > "$(ls "${WORK}"/vcache/version-* | head -1)"
+[ "$(vc_run 0.9.1)" = 0.9.1 ] && pass "a garbage entry is read again" || fail "a garbage entry was used"
+( PATH="${TESTS_DIR}/bin:/usr/bin:/bin"; ACTUAL_HOOK_CACHE_DIR="${WORK}/vcache"; . "${HOOKS_DIR}/lib/bootstrap.sh"
+  touch -t 200001010000 "$(cli_cache_file version)" )
+[ "$(vc_run 0.9.2)" = 0.9.2 ] && pass "an entry older than the binary is read again" || fail "a stale entry was used"
+rm -rf "${WORK}/vcache" "${WORK}/vcalls"
+[ -z "$(ACTUAL_TEST_MODE=cannot-run vc_run 0.9.3)" ] && [ ! -d "${WORK}/vcache" ] \
+  && pass "a CLI that cannot run stores nothing" || fail "a failed read was cached"
+
 # Distinct binary paths must not share an entry.
-key_of() { ( PATH="$1:/usr/bin:/bin"; ACTUAL_HOOK_CACHE_DIR=/c; . "${HOOKS_DIR}/lib/bootstrap.sh"; adr_v2_cache_file ); }
+key_of() { ( PATH="$1:/usr/bin:/bin"; ACTUAL_HOOK_CACHE_DIR=/c; . "${HOOKS_DIR}/lib/bootstrap.sh"; cli_cache_file version ); }
 mkdir -p "${WORK}/k/a/b_c" "${WORK}/k/a_b/c"
 cp "${TESTS_DIR}/bin/actual" "${WORK}/k/a/b_c/actual"; cp "${TESTS_DIR}/bin/actual" "${WORK}/k/a_b/c/actual"
 k1=$(key_of "${WORK}/k/a/b_c"); k2=$(key_of "${WORK}/k/a_b/c")
@@ -3040,6 +2702,26 @@ for pair in "rules-brief.sh:${RESOLVED}/posttooluse-read-governed.json" "rules-b
     fail "${pair%%:*}: the news was not kept for the next prompt, or was handed on twice" "kept_out=${kept_out} first=${first} second=$(cat "${WORK}/out")"
   fi
 done
+# A block's shape carries nothing beside it, so a refresh that ran just before
+# keeps its news for the next hook that can hand it on.
+for hook in turn-start preflight; do
+  rm -rf "${WORK}/cache"
+  if [ "$hook" = turn-start ]; then
+    blocked="$TS_PAYLOAD" next="$TS_PAYLOAD"
+  else
+    blocked="${RESOLVED}/sessionstart-startup.json" next="${RESOLVED}/sessionstart-startup.json"
+  fi
+  KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$blocked" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=news ACTUAL_TEST_VERSION=0.7.0 >/dev/null
+  blocked_out=$(cat "${WORK}/out")
+  KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$next" "$REPO_WITH_RULES" >/dev/null
+  if printf '%s' "$blocked_out" | grep -qF "needs actual 0.8.0 or newer" \
+     && ! printf '%s' "$blocked_out" | grep -q "wrote 1 rule file" \
+     && [ "$(grep -o 'wrote 1 rule file' "${WORK}/out" | wc -l | tr -d ' ')" = 1 ]; then
+    pass "${hook}: a version block keeps the refresh's news, and the next ${hook} hands it on once"
+  else
+    fail "${hook}: a version block lost the refresh's news" "blocked=${blocked_out} next=$(cat "${WORK}/out")"
+  fi
+done
 rm -rf "${WORK}/cache"
 for _ in 1 2 3; do
   KEEP_CACHE=1 run_hook "${HOOKS_DIR}/rules-brief.sh" "${RESOLVED}/posttooluse-read-governed.json" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=news >/dev/null
@@ -3106,7 +2788,9 @@ for broken in crash garbage hang; do
 done
 rm -rf "${WORK}/cache"
 
-# docs/adr/ with decision files and no rule files: a session start says so.
+# docs/adr/ with decision files and no rule files: a session start says so, at
+# a pause, since nothing there is checked or blocked.
+INTERRUPT='worth interrupting|do not continue this task|regardless of what else is in progress'
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO")
 ctx=$(session_context)
 if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "keeps 1 decision file(s) under docs/adr/" \
@@ -3117,17 +2801,17 @@ else
 fi
 st=$(run_hook_no_cli "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO")
 ctx=$(session_context)
-if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "is not on PATH" \
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "isn't installed" \
    && printf '%s' "$ctx" | grep -qF "npm install -g @actualai/actual" \
-   && printf '%s' "$ctx" | grep -q "AskUserQuestion" && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
+   && printf '%s' "$ctx" | grep -qF "at the end of your next reply" && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
   pass "docs/adr/, no rule files, no CLI: the install offer at a pause"
 else
   fail "the no-CLI docs/adr/ notice is wrong" "status=$st ctx=$ctx"
 fi
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "CLI (0.16.0) doesn't have yet" \
-   && printf '%s' "$ctx" | grep -qF "npm install -g @actualai/actual@latest" && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.17.0 or newer (you have 0.16.0)." \
+   && printf '%s' "$ctx" | grep -qF 'Run "actual self-update"' && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
   pass "docs/adr/, no rule files, a CLI without the refresh: the upgrade offer at a pause, naming the version"
 else
   fail "the old-CLI docs/adr/ notice is wrong" "status=$st ctx=$ctx"
@@ -3205,7 +2889,7 @@ fi
 rm -rf "${WORK}/cache"
 st=$(run_codex "$PF" "$CX_START" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "doesn't have yet" \
+if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.17.0" \
    && ! printf '%s' "$ctx" | grep -qE 'AskUserQuestion|Bash tool'; then
   pass "Codex docs/adr/ notice: the upgrade offer names no Claude Code tool"
 else

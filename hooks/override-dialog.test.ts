@@ -57,8 +57,8 @@ function world(
   mock.env(on, options.env ?? {})
   const asked: any[] = []
   const submitted: any[] = []
-  const overrides: { argv: readonly string[]; prompt: string; stdin: any }[] = []
-  const listed: { argv: readonly string[]; stdin: any }[] = []
+  const overrides: { argv: readonly string[]; prompt: string; stdin: any; env: any }[] = []
+  const listed: { argv: readonly string[]; stdin: any; env: any }[] = []
   const logs: string[] = []
   const answers = [...(options.answers ?? [])]
   on('ui.log', (_$: any, e: any) => {
@@ -68,6 +68,10 @@ function world(
   on('session.id', () => ({ value: SESSION }))
   on('session.root', () => ({ value: ROOT }))
   on('session.cwd', () => ({ value: ROOT }))
+  on('fs.read', ($, e) => {
+    if (String(e.path).endsWith('/.claude-plugin/plugin.json')) return { value: '{"name":"actual-cli","version":"9.8.7"}' }
+    throw new Error(`ENOENT: ${e.path}`)
+  })
   on('fs.list', () => {
     const names = options.rules ?? ['R-001.md']
     return { value: names.map(name => ({ name, kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false })) }
@@ -75,7 +79,7 @@ function world(
   on('process.run', ($, e) => {
     if (e.argv[0] === 'git') return { value: { exitCode: 0, stdout: `${ROOT}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[1] === 'check-override' && e.argv.includes('--list-blocking')) {
-      listed.push({ argv: e.argv, stdin: JSON.parse(e.init?.stdin ?? '{}') })
+      listed.push({ argv: e.argv, stdin: JSON.parse(e.init?.stdin ?? '{}'), env: e.init?.env })
       const out = options.blocking === null
         ? { exitCode: 2, stdout: '' }
         : { exitCode: 0, stdout: JSON.stringify({ blocking: options.blocking ?? [] }) }
@@ -83,7 +87,7 @@ function world(
     }
     if (e.argv[1] === 'check-override') {
       const stdin = JSON.parse(e.init?.stdin ?? '{}')
-      overrides.push({ argv: e.argv, prompt: stdin.prompt, stdin })
+      overrides.push({ argv: e.argv, prompt: stdin.prompt, stdin, env: e.init?.env })
       const target = stdin.prompt.split(' ')[1]
       const out = options.cli?.(stdin.prompt, e.argv) ??
         { exitCode: 0, stdout: recorded(target === 'all' ? options.blocking ?? [] : [`doc::${target}`]) }
@@ -129,6 +133,7 @@ test('a plan denial asks with revising first and recommended', async ($, on) => 
   // The list comes from the CLI, for the denying gate, recording nothing.
   expect(w.listed[0].argv).toEqual(['actual', 'check-override', '--claude-hook', '--rules-dir', RULES, '--gate', 'plan', '--list-blocking'])
   expect(w.listed[0].stdin).toEqual({ hook_event_name: 'UserPromptSubmit', session_id: SESSION })
+  expect(w.listed[0].env).toEqual({ ACTUAL_PLUGIN_VERSION: '9.8.7' })
   expect(w.asked[0].question).toBe('Plan blocked by 2 rules: R-AUTH-001, R-SRB-001. What should happen?')
   expect(w.asked[0].header).toBe('Plan blocked')
   expect(labels(w.asked[0])).toEqual([
@@ -166,6 +171,7 @@ test('override all: recorded through the dialog, and the plan goes on to its app
   // Scoped to the denying gate, so `all` is what the dialog listed.
   expect(w.overrides[0].argv).toEqual(['actual', 'check-override', '--claude-hook', '--rules-dir', RULES, '--via', 'dialog', '--gate', 'plan'])
   expect(w.overrides[0].stdin).toEqual({ hook_event_name: 'UserPromptSubmit', session_id: SESSION, prompt: '/actual-cli:override all adr-wrong' })
+  expect(w.overrides[0].env).toEqual({ ACTUAL_PLUGIN_VERSION: '9.8.7' })
 })
 
 test('one rule: "Override <id>" and no choice step', async ($, on) => {

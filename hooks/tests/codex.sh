@@ -138,35 +138,6 @@ else
   fail "the two manifests' versions differ" "claude=$CLAUDE_VERSION codex=$CODEX_VERSION"
 fi
 
-# --- Text written for Claude Code, rewritten for Codex ---
-
-phrasing_out=$(
-  ACTUAL_HOOK_HOST=codex PATH="${TESTS_DIR}/bin:${PATH}" ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" bash -c '
-    . "$1"
-    for m in install_message upgrade_message reinstall_interrupt adr_v2_upgrade_message \
-             "min_version_interrupt 0.6.0" "min_version_reminder 0.6.0" "min_version_offer 0.7.5" \
-             "codex_min_version_interrupt 0.12.0" "codex_min_version_reminder 0.12.0"; do
-      emit_sessionstart_context "$($m)"
-    done' _ "${HOOKS_DIR}/lib/bootstrap.sh")
-lines=$(printf '%s\n' "$phrasing_out" | grep -c '^{"hookSpecificOutput"')
-if [ "$lines" = 9 ] && ! printf '%s' "$phrasing_out" | grep -qE 'AskUserQuestion|interactive question tool|Bash tool'; then
-  pass "under Codex no offer names AskUserQuestion, a question tool or the Bash tool"
-else
-  fail "a Codex offer names a Claude Code tool" "$(printf '%s' "$phrasing_out" | grep -oE '.{40}(AskUserQuestion|question tool|Bash tool).{20}' | head -3)"
-fi
-if printf '%s' "$phrasing_out" | grep -q 'end your\\nturn on that question' \
-   && printf '%s' "$phrasing_out" | grep -q 'asking the user in your\\nreply.'; then
-  pass "under Codex the offers ask in the reply and end the turn on the question"
-else
-  fail "the Codex offers lost their ask-and-wait wording" ""
-fi
-claude_out=$(PATH="${TESTS_DIR}/bin:${PATH}" bash -c '. "$1"; emit_sessionstart_context "$(install_message)"' _ "${HOOKS_DIR}/lib/bootstrap.sh")
-if printf '%s' "$claude_out" | grep -q 'AskUserQuestion' && printf '%s' "$claude_out" | grep -q 'with the Bash tool'; then
-  pass "under Claude Code the offers keep their wording"
-else
-  fail "the Claude Code offer changed" "$claude_out"
-fi
-
 # --- preflight.sh ---
 
 rm -f "${CX_CAPTURE}"*
@@ -200,49 +171,6 @@ else
   fail "Claude Code SessionStart picked up Codex behaviour" "$(cat "${WORK}/out")"
 fi
 
-st=$(run_codex_no_cli "$PF" "$CX_START" "$CX_REPO")
-ctx=$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)
-if [ "$st" = 0 ] && [[ $ctx == *"is not on PATH"* ]] && [[ $ctx == *"npm install -g @actualai/actual"* ]] \
-   && [[ $ctx != *AskUserQuestion* ]] && [[ $ctx != *"Bash tool"* ]]; then
-  pass "Codex SessionStart without a CLI: the install offer, in Codex's words"
-else
-  fail "Codex install offer wrong" "st=$st ctx=$ctx"
-fi
-
-rm -f "$CX_CALLS"
-st=$(run_codex "$PF" "$CX_START" "$CX_REPO" ACTUAL_TEST_MODE=no-codex-hook ACTUAL_TEST_VERSION=0.14.0 ACTUAL_TEST_CALLS="$CX_CALLS")
-ctx=$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)
-if [ "$st" = 0 ] && [[ $ctx == *"(0.14.0) predates its Codex support"* ]] && [[ $ctx == *"0.15.0 or later"* ]] \
-   && [[ $ctx == *"worth interrupting"* ]] && [[ $ctx != *"governance is active"* ]] \
-   && ! grep -q -- '--codex-session-start' "$CX_CALLS"; then
-  pass "Codex SessionStart, CLI without codex-hook, startup: the upgrade interrupt, nothing else called"
-else
-  fail "Codex old-CLI startup wrong" "st=$st ctx=$ctx calls=$(tr '\n' ';' < "$CX_CALLS")"
-fi
-st=$(run_codex "$PF" "${WORK}/codex-sessionstart-resume.json" "$CX_REPO" ACTUAL_TEST_MODE=no-codex-hook ACTUAL_TEST_VERSION=0.14.0)
-ctx=$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)
-if [ "$st" = 0 ] && [[ $ctx == *"predates its Codex support"* ]] && [[ $ctx == *"natural pause"* ]] \
-   && [[ $ctx == *"already declined"* ]]; then
-  pass "Codex SessionStart, CLI without codex-hook, resume: the upgrade reminder"
-else
-  fail "Codex old-CLI resume wrong" "st=$st ctx=$ctx"
-fi
-# Every Claude Code minimum is below 0.15.0, so a Codex CLI that has the marker
-# is never sent the Claude Code ladder, whatever its version reads.
-st=$(run_codex "$PF" "$CX_START" "$CX_REPO" ACTUAL_TEST_VERSION=0.6.0)
-ctx=$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)
-if [ "$st" = 0 ] && [[ $ctx == *"governance is active"* ]] && [[ $ctx != *"upgrade"* ]]; then
-  pass "Codex SessionStart: a CLI with codex-hook skips the Claude Code version ladder"
-else
-  fail "Codex preflight applied the Claude Code ladder" "ctx=$ctx"
-fi
-st=$(run_codex "$PF" "$CX_START" "$CX_REPO" ACTUAL_TEST_MODE=cannot-run)
-if [ "$st" = 0 ] && grep -q 'does not run' "${WORK}/out"; then
-  pass "Codex SessionStart, CLI that cannot run: the reinstall offer"
-else
-  fail "Codex reinstall offer missing" "$(cat "${WORK}/out")"
-fi
-
 # A subproject Codex was started in: the session's cwd is the project signal,
 # and a CLAUDE_PROJECT_DIR inherited from an enclosing Claude Code session is
 # not.
@@ -270,14 +198,6 @@ if [ "$st" = 0 ] && [ ! -s "${WORK}/out" ] && grep -qx -- '--codex-hook' "${CX_C
 else
   fail "Codex turn-start wrong" "st=$st out=$(cat "${WORK}/out") argv=$(tr '\n' ' ' < "${CX_CAPTURE}.argv" 2>/dev/null)"
 fi
-rm -f "$CX_CALLS"
-st=$(run_codex "$TS" "$CX_PROMPT" "$CX_REPO" ACTUAL_TEST_MODE=no-codex-hook ACTUAL_TEST_CALLS="$CX_CALLS")
-if [ "$st" = 0 ] && [ ! -s "${WORK}/out" ] && ! grep -qE '^impl-check (--codex|--claude)' "$CX_CALLS"; then
-  pass "Codex UserPromptSubmit, CLI without codex-hook: nothing recorded, nothing said"
-else
-  fail "Codex turn-start ran on an old CLI" "calls=$(tr '\n' ';' < "$CX_CALLS")"
-fi
-
 # The CLI's answers to a Codex prompt: the waiting conflicts as context, or a
 # typed override's stop. Only those two shapes are forwarded.
 for mode in codex-stop codex-context; do
@@ -484,10 +404,10 @@ for mode in crash usage-error; do
 done
 # impl-gate.sh runs on the same Stop and reports these, so the plan gate does not.
 rm -f "$CX_CALLS"
-st=$(run_codex "$PG" "$CX_STOP_PLAN" "$CX_REPO" ACTUAL_TEST_MODE=no-codex-hook ACTUAL_TEST_CALLS="$CX_CALLS")
+st=$(run_codex "$PG" "$CX_STOP_PLAN" "$CX_REPO" ACTUAL_TEST_VERSION=0.14.0 ACTUAL_TEST_CALLS="$CX_CALLS")
 st2=$(run_codex_no_cli "$PG" "$CX_STOP_PLAN" "$CX_REPO")
 if [ "$st" = 0 ] && [ "$st2" = 0 ] && [ ! -s "${WORK}/out" ] && ! grep -q '^plan-check --codex' "$CX_CALLS"; then
-  pass "Codex plan gate: silent on a missing or old CLI (impl-gate.sh says it once)"
+  pass "Codex plan gate: silent on a missing or old CLI, with no plan-check call (impl-gate.sh blocks once)"
 else
   fail "Codex plan gate spoke for a missing or old CLI" "calls=$(tr '\n' ';' < "$CX_CALLS") out=$(cat "${WORK}/out")"
 fi
@@ -544,33 +464,6 @@ for mode in codex-extra-key codex-claude-shape codex-block-notice-extra codex-bl
     fail "Codex impl gate forwarded a ${mode} reply" "$(cat "${WORK}/out")"
   fi
 done
-st=$(run_codex_no_cli "$IG" "$CX_STOP" "$CX_REPO")
-if [ "$st" = 0 ] && [ "$(out_keys)" = systemMessage ] && grep -q 'not installed' "${WORK}/out"; then
-  pass "Codex impl gate without a CLI: one systemMessage saying so"
-else
-  fail "Codex impl gate missing-CLI notice wrong" "$(cat "${WORK}/out")"
-fi
-rm -f "$CX_CALLS"
-st=$(run_codex "$IG" "$CX_STOP" "$CX_REPO" ACTUAL_TEST_MODE=no-codex-hook ACTUAL_TEST_CALLS="$CX_CALLS")
-if [ "$st" = 0 ] && [ "$(out_keys)" = systemMessage ] && grep -q 'predates its Codex support (needs 0.15.0+)' "${WORK}/out" \
-   && ! grep -q '^impl-check --codex' "$CX_CALLS"; then
-  pass "Codex impl gate, CLI without codex-hook: stands down with a one-line notice"
-else
-  fail "Codex impl gate old-CLI wrong" "out=$(cat "${WORK}/out") calls=$(tr '\n' ';' < "$CX_CALLS")"
-fi
-# The capability probe is cached: three Stops with a warm cache probe once.
-rm -rf "${WORK}/cache"; rm -f "$CX_CALLS"
-for i in 1 2 3; do
-  KEEP_CACHE=1 run_codex "$IG" "$CX_STOP" "$CX_REPO" ACTUAL_TEST_CALLS="$CX_CALLS" >/dev/null
-done
-probes=$(grep -c '^plan-check --help' "$CX_CALLS")
-if [ "$probes" = 1 ] && [ "$(cat "${WORK}/cache"/codex-hook-* 2>/dev/null)" = supported ]; then
-  pass "Codex: the codex-hook probe runs once and its answer is cached"
-else
-  fail "Codex capability probe not cached" "probes=$probes cache=$(cat "${WORK}/cache"/codex-hook-* 2>/dev/null)"
-fi
-rm -rf "${WORK}/cache"
-
 # --- rules-brief.sh ---
 
 RB_ARGV="${CX_CAPTURE}.argv"
@@ -674,9 +567,9 @@ else
   fail "Codex brief ignored ACTUAL_RULES_BRIEF_NOTICE=off" "argv=$(tr '\n' ' ' < "$RB_ARGV") out=$(cat "${WORK}/out")"
 fi
 rm -f "$CX_CALLS"
-run_codex "$RB" "$CX_READ" "$CX_REPO" ACTUAL_TEST_MODE=brief ACTUAL_TEST_CODEX=old ACTUAL_TEST_CALLS="$CX_CALLS" >/dev/null
+run_codex "$RB" "$CX_READ" "$CX_REPO" ACTUAL_TEST_MODE=brief ACTUAL_TEST_VERSION=0.14.0 ACTUAL_TEST_CALLS="$CX_CALLS" >/dev/null
 if [ ! -s "${WORK}/out" ] && ! grep -q '^rules brief --codex-hook' "$CX_CALLS"; then
-  pass "Codex brief, CLI without codex-hook: no brief call, silent"
+  pass "Codex brief after a read, CLI older than 0.15.0: no brief call, silent"
 else
   fail "Codex brief called an old CLI" "calls=$(tr '\n' ';' < "$CX_CALLS")"
 fi
@@ -715,7 +608,7 @@ if [ ! -s "${WORK}/out" ] && [ ! -s "$CX_CALLS" ]; then
 else
   fail "session-summary.sh ran under Claude Code" "calls=$(cat "$CX_CALLS" 2>/dev/null)"
 fi
-for off in ACTUAL_RULES_BRIEF=off ACTUAL_PLAN_GATE=off ACTUAL_CLI_SUBPROCESS=1 ACTUAL_TEST_CODEX=old; do
+for off in ACTUAL_RULES_BRIEF=off ACTUAL_PLAN_GATE=off ACTUAL_CLI_SUBPROCESS=1 ACTUAL_TEST_VERSION=0.14.0; do
   run_codex "$SS" "$CX_STOP" "$CX_REPO" "$off" >/dev/null
   if [ ! -s "${WORK}/out" ]; then
     pass "Codex session summary is silent with ${off}"

@@ -30,7 +30,9 @@ In Claude Code, the Actual.AI Plugin checks your coding agent's work against the
    /reload-plugins
    ```
 
-2. Install the actual CLI, which runs the checks:
+2. Switch on auto-update, so you get each new version of the plugin without updating it yourself. It's off for this marketplace until you turn it on: run `/plugin`, open the **Marketplaces** tab, select `actual-cli-skills` and choose **Turn on auto-update** (**Enable auto-update** in older versions of Claude Code). [Updates in Claude Code](https://docs.actual.ai/install-plugin#updates-in-claude-code).
+
+3. Install the actual CLI, which runs the checks:
 
    ```bash
    npm install -g @actualai/actual
@@ -38,9 +40,9 @@ In Claude Code, the Actual.AI Plugin checks your coding agent's work against the
 
    [Homebrew and other install options](docs/install.md).
 
-3. Optionally, run `actual login` to sign in to Actual AI. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`.
+4. Optionally, run `actual login` to sign in to Actual AI. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`.
 
-4. Add your team's architecture decisions. Signed out, `actual adr create` (CLI 0.17.0 or later; `new` is its alias) writes each one into `docs/adr/` as accepted, along with the rule file under `.actual/rules/` that the checks read:
+5. Add your team's architecture decisions. Signed out, `actual adr create` (CLI 0.17.0 or later; `new` is its alias) writes each one into `docs/adr/` as accepted, along with the rule file under `.actual/rules/` that the checks read:
 
    ```bash
    actual adr create "Use Postgres for storage" --policy "MUST: Services store relational data in Postgres."
@@ -52,7 +54,18 @@ In Claude Code, the Actual.AI Plugin checks your coding agent's work against the
 
 From then on, every plan and every turn in that repository is checked against those decisions.
 
-To install the plugin in Codex, see [Codex plugin](docs/install.md#codex-plugin). `npx skills add actual-software/actual-skill` installs the skills alone, without the checks, in Claude Code or another agent.
+To install the plugin in Codex, add this repository as a marketplace and install the plugin from it, then trust its hooks in `/hooks`:
+
+```bash
+codex plugin marketplace add actual-software/actual-skill
+codex plugin add actual-cli@actual-cli-skills
+```
+
+[Codex plugin](docs/install.md#codex-plugin) has the details.
+
+With actual 0.18.0 or later, the CLI keeps the plugin up to date in both Claude Code and Codex: when a session starts in a repository with rules, it checks for a new plugin version in the background, at most once a day. In Codex, trust the updated hooks again in `/hooks`. In a repository with rules, a CLI that is missing or too old for the plugin stops the session's prompts with what to install or run.
+
+`npx skills add actual-software/actual-skill` installs the skills alone, without the checks, in Claude Code or another agent.
 
 ## Use
 

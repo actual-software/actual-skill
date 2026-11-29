@@ -586,6 +586,21 @@ function envelopeFor({ sessionId, agentId, cwd, filePath, tool = 'Read' }) {
   return JSON.stringify(envelope);
 }
 
+// The environment every `actual` this mod runs is given: the plugin's version,
+// from its own manifest, which the CLI compares with the oldest plugin it
+// supports. The shell hooks export the same variable (end of lib/bootstrap.sh).
+// A manifest that cannot be read sends none, which the CLI treats as a plugin
+// too old to say.
+async function cliEnv($) {
+  let version;
+  try {
+    version = JSON.parse(String(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)))?.version;
+  } catch {
+    // Unreadable or not JSON: send nothing.
+  }
+  return typeof version === 'string' && version ? { ACTUAL_PLUGIN_VERSION: version } : {};
+}
+
 // Every tunable is readable two ways: a `userConfig` field, which gives the
 // operator a labelled row in the plugin's settings, and an environment
 // variable, which an operator can set for one session without editing
@@ -595,6 +610,7 @@ function envelopeFor({ sessionId, agentId, cwd, filePath, tool = 'Read' }) {
 // ACTUAL_* convention for exactly this, and `userConfig` values arrive in
 // register()'s `options` at load time, which no test harness in this build can
 // inject -- a tunable nothing can test is a tunable that quietly stops working.
+
 // Each env name is written as a literal at its call site, not composed from a
 // prefix, and the reads sit in one plain function rather than behind a table of
 // closures. Claude Code enforces both: `$.env.get` refuses a template with a
@@ -730,7 +746,8 @@ async function rulesBriefAvailable($, sessionId, cwd) {
       timeoutMs: SPAWN_TIMEOUT_MS,
     });
     ok = run.exitCode === 0;
-    // The same capability marker bootstrap.sh's have_adr_v2 reads: the help of
+    // The ADR header v2 capability marker (bootstrap.sh compares versions instead,
+    // in cli_block_message, and blocks the prompt first): the help of
     // a CLI that parses the ADR header v2 names it.
     briefReadsV2.set(sessionId, ok && (run.stdout ?? '').includes(ADR_V2_MARKER));
   } catch {
@@ -777,9 +794,10 @@ function hasV2Header(text) {
 }
 
 // True when the rule files carry an ADR header v2 and the installed CLI cannot
-// read it, so a brief built from them would be wrong. Mirrors adr_v2_unsupported
-// in bootstrap.sh: the same header test, the same silent pass for v1
-// repositories and for a CLI that names the marker. Call after
+// read it, so a brief built from them would be wrong. The header test mirrors
+// rules_have_v2_header in bootstrap.sh; the CLI test is the `adr-header-v2`
+// marker here, where bootstrap.sh compares the version with ADR_V2_MIN_CLI.
+// Silent for v1 repositories and for a CLI that names the marker. Call after
 // rulesBriefAvailable, which is what learns the marker.
 //
 // The files are read in-process (no spawn), and only when the CLI lacks the
@@ -1058,6 +1076,7 @@ async function deliverBrief($, e, result, paths, ctx) {
           stdin: envelopeFor({ sessionId, agentId: e.agentId, cwd, filePath, tool: e.tool }),
           cwd,
           timeoutMs: SPAWN_TIMEOUT_MS,
+          env: await cliEnv($),
         }
       );
     } catch {
@@ -1315,7 +1334,7 @@ function fitTo(text, columns) {
 async function sessionSummary($, sessionId, rulesDir, repoRoot) {
   const run = await $.process.run(
     ['actual', 'session', 'summary', '--session', sessionId, '--rules-dir', rulesDir, '--json'],
-    { cwd: repoRoot, timeoutMs: SPAWN_TIMEOUT_MS }
+    { cwd: repoRoot, timeoutMs: SPAWN_TIMEOUT_MS, env: await cliEnv($) }
   );
   if (run.exitCode !== 0) return null;
   const { line } = JSON.parse(run.stdout);
@@ -1394,7 +1413,7 @@ async function overrideContext($) {
   const rulesDir = await governedRulesDir($, sessionId, cwd);
   if (!rulesDir) return null;
   const repoRoot = await resolveRepoRoot($, sessionId, cwd);
-  return { sessionId, cwd, repoRoot, rulesDir };
+  return { sessionId, cwd, repoRoot, rulesDir, env: await cliEnv($) };
 }
 
 // One `check-override --claude-hook` through the mod's own spawn, which the CLI

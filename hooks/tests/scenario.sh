@@ -86,8 +86,9 @@ cmd_doctor() {
     printf '  FAIL  %s is missing or has no `rules brief` subcommand\n' "$CLI"; fail=1
   fi
 
-  # ADR header v2: the hooks stand down on v2 files when the CLI does not name
-  # the capability marker, so a scenario against them would measure nothing.
+  # ADR header v2: the hooks block on v2 files when the CLI is older than 0.9.0
+  # (the mod stands down when it does not name the capability marker), so a
+  # scenario against them would measure nothing.
   # Same first-line test as rules_have_v2_header in hooks/lib/bootstrap.sh.
   if [ "$count" -gt 0 ]; then
     local f first v2=0 help have_marker

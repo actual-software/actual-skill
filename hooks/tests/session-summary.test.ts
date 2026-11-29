@@ -80,6 +80,10 @@ function world(
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('turn.complete', () => ({ text: '' }))
   on('fs.exists', () => ({ value: true }))
+  on('fs.read', ($, e) => {
+    if (String(e.path).endsWith('/.claude-plugin/plugin.json')) return { value: '{"name":"actual-cli","version":"9.8.7"}' }
+    throw new Error(`ENOENT: ${e.path}`)
+  })
   on('ui.log', () => ({ value: undefined }))
   on('ui.toast', () => ({ value: undefined }))
   on('tool.call', () => ({ ref: 1, result: { stdout: 'OUT', stderr: '' }, text: 'OUT', isReadOnly: true }))
@@ -370,7 +374,7 @@ test('runs the CLI with the session id and the rules directory the briefs use', 
     { argv: ['git', 'rev-parse', '--show-toplevel'], init: { cwd: ROOT, timeoutMs: 2000 } },
     {
       argv: ['actual', 'session', 'summary', '--session', SESSION, '--rules-dir', RULES, '--json'],
-      init: { cwd: ROOT, timeoutMs: 2000 },
+      init: { cwd: ROOT, timeoutMs: 2000, env: { ACTUAL_PLUGIN_VERSION: '9.8.7' } },
     },
   ])
 })

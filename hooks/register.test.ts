@@ -78,6 +78,8 @@ function harness(
     // `process.run` rejects instead of returning, as it does past `timeoutMs`.
     // Receives the brief spawn's 1-based ordinal; return true to reject it.
     rejectBrief?: (n: number) => boolean;
+    // What $.fs.read returns for the plugin's manifest; null rejects.
+    manifest?: string | null;
     // Collects every $.env.set as `{ name, value }`; `failEnvSets` rejects them.
     envSets?: any[];
     failEnvSets?: boolean;
@@ -123,6 +125,11 @@ function harness(
     return { value: names.map((name) => ({ name, kind: 'file', size: 1, mtimeMs: opts.ruleMtime?.() ?? 0, isLink: false })) };
   });
   on('fs.read', async (_$: any, e: any) => {
+    // The plugin's own manifest, which every CLI spawn takes its version from.
+    if (String(e.path).endsWith('/.claude-plugin/plugin.json')) {
+      if (opts.manifest === null) throw new Error(`ENOENT: ${e.path}`);
+      return { value: opts.manifest ?? '{"name":"actual-cli","version":"9.8.7"}' };
+    }
     opts.reads?.push(e.path);
     const entry = String(e.path).split('/').pop() as string;
     if (opts.readFails === true || (Array.isArray(opts.readFails) && opts.readFails.includes(entry))) {
@@ -197,6 +204,25 @@ test('a read-shaped Bash command gets the brief beside its output', async (fire:
   expect(runs.length).toBe(1);
   expect(r.context).toEqual([BRIEF]);
   expect(r.result.stdout).toBe('TOOL OUTPUT');
+});
+
+test('every brief spawn tells the CLI the plugin version from the manifest', async (fire: any, on: any) => {
+  const runs = harness(on);
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.map((r) => r.init?.env)).toEqual([{ ACTUAL_PLUGIN_VERSION: '9.8.7' }]);
+});
+
+test('a manifest that cannot be read sends no plugin version, and still briefs', async (fire: any, on: any) => {
+  const runs = harness(on, { manifest: null });
+  const r = await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.map((x) => x.init?.env)).toEqual([{}]);
+  expect(r.context).toEqual([BRIEF]);
+});
+
+test('a manifest with no version string sends no plugin version', async (fire: any, on: any) => {
+  const runs = harness(on, { manifest: '{"version":3}' });
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.map((x) => x.init?.env)).toEqual([{}]);
 });
 
 test('the synthesized envelope carries the two load-bearing fields', async (fire: any, on: any) => {

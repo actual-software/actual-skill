@@ -41,10 +41,8 @@ fi
 
 repo_root=$(resolve_repo_root)
 dir=$(rules_dir "$repo_root")
-if ! rules_present "$dir" || ! have_actual; then
-  exit 0
-fi
-if adr_v2_unsupported "$dir" || ! have_codex_hook; then
+# impl-gate.sh, on the same Stop, already says what to fix.
+if ! rules_present "$dir" || cli_block_message "$dir" >/dev/null; then
   exit 0
 fi
 

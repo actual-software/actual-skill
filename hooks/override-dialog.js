@@ -121,6 +121,7 @@ export function blockingCall(ctx, gate) {
       cwd: ctx.repoRoot ?? ctx.cwd,
       stdin: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: ctx.sessionId }),
       timeoutMs: 10000,
+      env: ctx.env,
     },
   };
 }
@@ -203,7 +204,8 @@ export function overridePrompt(target, reason = '') {
 
 /**
  * The `check-override --claude-hook` call for `ctx` ({ sessionId, cwd,
- * repoRoot, rulesDir }): its argv and spawn options. `via` is 'dialog' or
+ * repoRoot, rulesDir, env }): its argv and spawn options. `env` is what the
+ * spawn adds to the environment (the plugin's version). `via` is 'dialog' or
  * 'prompt'; a typed prompt passes no `--via` or `--gate`, so a CLI from before
  * those flags still records it. A dialog passes the denying `gate`, which
  * scopes `all` to the rules it listed.
@@ -218,6 +220,7 @@ export function overrideCall(ctx, prompt, via, gate) {
       cwd: ctx.repoRoot ?? ctx.cwd,
       stdin: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: ctx.sessionId, prompt }),
       timeoutMs: 10000,
+      env: ctx.env,
     },
   };
 }

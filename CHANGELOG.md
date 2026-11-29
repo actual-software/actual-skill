@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+
+- In a repository with rules, a missing `actual` CLI, one that cannot run, or one older than the plugin needs now blocks the session's prompts, plans, edits and turn ends with what to install or run, instead of an offer the agent could pass over. A CLI that refuses this plugin's version (actual 0.18.0 or later) is shown the same way. The message says to run `actual self-update`, or, on a CLI older than 0.12.0, which lacks it, the Homebrew and npm upgrade commands. `ACTUAL_PLAN_GATE=off` still turns it off. [Hooks](https://docs.actual.ai/plugin/hooks)
+- With actual 0.18.0 or later, the CLI keeps the plugin up to date: when a session starts in a repository with rules, it checks for a new plugin version in the background, at most once a day. In Codex, trust the updated hooks again in `/hooks`. [Install the plugin](https://docs.actual.ai/install-plugin)
 - The `actual` and `adr-draft` skills show a signed-out rule id with eight hex digits of the decision id, such as `R-0B6F2A1E-001`, the form Actual CLI 0.18.0 prints and `actual adr update` takes. Needs Actual CLI 0.18.0. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions) and [The actual skill](https://docs.actual.ai/plugin/skills/actual)
 
 ## [1.15.0] - 2026-11-29

@@ -14,7 +14,11 @@
 # (current Claude Code injects both), then the transcript plan_mode attachment.
 #
 # Fail-open contract: every unexpected condition exits 0 and leaves the normal
-# permission flow untouched. Only an explicit deny (JSON or exit 2) can block.
+# permission flow untouched. Only an explicit deny (JSON or exit 2) can block,
+# and a CLI this plugin cannot run on: missing, unable to run, or too old
+# (cli_block_message), or one that refuses this plugin's version (exit
+# VERSION_BLOCK_EXIT). Those deny with a message that says what to install or
+# run, because a plan nobody checked must not look like one that passed.
 # A conforming plan must not emit permissionDecision:allow -- a gate does not grant
 # approval on the user's behalf. Pass = empty stdout, or JSON with no decision.
 #
@@ -24,8 +28,9 @@
 # and plan from the rollout: a turn that was not in Plan mode prints nothing. A
 # conflicting plan gets Stop's {"decision":"block","reason"}, which sends the
 # agent back to revise it; the user has already seen the first draft by then.
-# impl-gate.sh runs on the same Stop and already reports a missing, unreadable or
-# too-old CLI, so under Codex this script says nothing about those.
+# impl-gate.sh runs on the same Stop and already blocks on a missing, unusable or
+# too-old CLI, or a version refusal, so under Codex this script says nothing
+# about those.
 
 set -uo pipefail
 
@@ -52,9 +57,8 @@ adr_refresh_first turn
 # impl-gate.sh speaks for both gates.
 if is_codex_host; then
   dir=$(rules_dir)
-  rules_present "$dir" && have_actual || exit 0
-  adr_v2_unsupported "$dir" && exit 0
-  have_codex_hook || exit 0
+  rules_present "$dir" || exit 0
+  cli_block_message "$dir" >/dev/null && exit 0
 
   stderr_file=$(mktemp "${TMPDIR:-/tmp}/actual-plan-gate.XXXXXX") || exit 0
   trap 'rm -f "$stderr_file"' EXIT
@@ -69,6 +73,7 @@ if is_codex_host; then
   status=$?
   case "$status" in
     0) forward_codex_reply "$verdict" "block notice stop" ;;
+    "$VERSION_BLOCK_EXIT") ;;
     2)
       # A usage error is not a deny (see is_cli_usage_error); anything else on
       # exit 2 is the CLI's fallback block, whose stderr Codex hands the agent.
@@ -91,7 +96,7 @@ fi
 
 # 3. No committed rules means nothing to govern. Silent no-op -- no output at all --
 #    so installing the plugin is invisible in unrelated repositories.
-#    The rules directory is resolved once, here, and reused by 4b and 5: it
+#    The rules directory is resolved once, here, and reused by 4 and 5: it
 #    spawns `git rev-parse`, and it must be resolved BEFORE the cd below, because
 #    root resolution reads cwd (see resolve_repo_root).
 dir=$(rules_dir)
@@ -99,26 +104,15 @@ if ! rules_present "$dir"; then
   exit 0
 fi
 
-# 4. Rules exist but the CLI is missing: say so, decide nothing.
-if ! have_actual; then
-  emit_pretooluse_notice "$(install_message)"
+# 4. Rules exist but the CLI cannot govern them: deny, saying what to fix.
+if block=$(cli_block_message "$dir"); then
+  emit_version_block PreToolUse "$block"
   exit 0
 fi
 
-# 4b. Rules written in the ADR header v2 format that this CLI cannot read: it
-#     would score the plan against the wrong scope without saying so. Stand down
-#     with a one-line notice -- fail open, as for every other condition here.
-if adr_v2_unsupported "$dir"; then
-  emit_pretooluse_notice "$(adr_v2_standdown_notice 'this plan was not checked against them')"
-  exit 0
-fi
-
-# 5. Delegate. Do not probe `plan-check --help` here: SessionStart already
-#    checked the CLI's version, and a probe is wasted work on the plan boundary.
-#    (4b above reads the cached ADR v2 answer, not a fresh probe.) An old CLI's
-#    unknown-subcommand exit 2 is classified below as upgrade + fail-open, not deny.
+# 5. Delegate. Step 4 read the cached version, not a fresh probe.
 #    Pass --rules-dir so the CLI scores the same directory this hook just checked,
-#    including ACTUAL_RULES_DIR: `dir` is the one rules_present and 4b answered
+#    including ACTUAL_RULES_DIR: `dir` is the one rules_present and 4 answered
 #    for, resolved before the cd so a move cannot change the question.
 stderr_file=$(mktemp "${TMPDIR:-/tmp}/actual-plan-gate.XXXXXX") || exit 0
 trap 'rm -f "$stderr_file"' EXIT
@@ -174,12 +168,11 @@ case "$status" in
     fi
     exit 0
     ;;
+  "$VERSION_BLOCK_EXIT")
+    emit_version_block PreToolUse "$(version_refusal "$stderr_file")"
+    exit 0
+    ;;
   2)
-    # Unknown subcommand: old CLI, fail open with upgrade guidance.
-    if is_unrecognized_plan_check "$stderr_file"; then
-      emit_pretooluse_notice "$(upgrade_message)"
-      exit 0
-    fi
     # The CLI rejected its own arguments (see is_cli_usage_error): not a deny.
     # Any other exit 2 is the CLI's fallback block path.
     if is_cli_usage_error "$stderr_file"; then
