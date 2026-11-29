@@ -1645,7 +1645,7 @@ codex_ask_flag() {
 
 # The flag that turns off a gate's stage-2 rank. A CLI that ranks in a hook
 # scores the candidate rules before its judge, whenever its first pass finds
-# more than it keeps, inside a 15-second deadline. ACTUAL_GATE_RANK=off leaves
+# more than it keeps, inside a 35-second deadline. ACTUAL_GATE_RANK=off leaves
 # the judge as the gate's only model call, to save that time and the model
 # quota. Every CLI the gates support takes --no-rank, and one too old to rank
 # in a hook never does there anyway.
