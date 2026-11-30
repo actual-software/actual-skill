@@ -393,9 +393,16 @@ else
   fail "no manifest" "versions=$(cat "${WORK}/gate-versions" 2>/dev/null) out=$(cat "${WORK}/out")"
 fi
 
-# The background plugin update: launched once, as a session starts, with the
-# host's --agent, and never on a later SessionStart.
-for host in claude codex; do
+# The background plugin update: launched once, as a Claude Code session
+# starts, and never on a later SessionStart. Never under Codex, where an
+# update turns the hooks off until they are trusted again.
+rm -f "${WORK}/gate-cap.plugin-update"
+gate_run codex preflight.sh codex-sessionstart-startup.json "$REPO_WITH_RULES" >/dev/null
+sleep 0.3
+[ ! -e "${WORK}/gate-cap.plugin-update" ] && [ "$(gate_shape)" = context ] \
+  && pass "codex startup launches no plugin update and still reports governance" \
+  || fail "codex startup must not launch a plugin update" "$(cat "${WORK}/gate-cap.plugin-update" 2>/dev/null) shape=$(gate_shape)"
+for host in claude; do
   fixture=sessionstart-startup.json
   [ "$host" = codex ] && fixture=codex-sessionstart-startup.json
   rm -f "${WORK}/gate-cap.plugin-update"

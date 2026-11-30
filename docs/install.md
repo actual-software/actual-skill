@@ -53,12 +53,13 @@ The plugin brings the `actual`, `adr-draft` and `adr-bootstrap` skills and the g
 
 Codex has no equivalent of Claude Code's plan-approval step for the plan check to run before, so it checks a plan when the turn that proposes it ends. You see the first draft of a plan that conflicts with your rules, and then you choose whether the agent revises it or you override the rule (see [Governance in Codex](reference.md#governance-in-codex)). Claude Code blocks a conflicting plan before you see it.
 
-With actual 0.18.0 or later, the CLI keeps the plugin up to date for you: when a session starts in a repository with rules, it checks for a new plugin version in the background, at most once a day, and the new version loads in your next Codex thread. Codex then shows its hooks as modified, and they stay off until you review and trust them again in `/hooks`. You can also run `actual plugin update` yourself. To update without the CLI, refresh the marketplace and install the plugin again, which installs the new version:
+The plugin doesn't update itself in Codex, so an update never turns its hooks off behind your back. To update it, run `actual plugin update` (actual 0.18.0 or later), or refresh the marketplace, which installs the new version:
 
 ```bash
 codex plugin marketplace upgrade actual-cli-skills
-codex plugin add actual-cli@actual-cli-skills
 ```
+
+The new version loads in your next Codex thread, which asks you to review its hooks: choose **Trust all and continue**, or review them in `/hooks`. Until you trust them, the hooks don't run. A marketplace added from a local folder rather than from GitHub isn't refreshed this way; run `codex plugin add actual-cli@actual-cli-skills` after updating the folder.
 
 This plugin can't be listed in Codex's public plugin directory, because OpenAI doesn't list plugins that carry hooks there ([Build plugins](https://developers.openai.com/plugins/build), "Bundled MCP servers and lifecycle hooks"). If you only want the skills, without governance, install them on their own as below.
 

@@ -9,10 +9,12 @@
 # (docs_adr_without_rules_notice).
 #
 # With rules, three things, none of which waits on the network:
-#   - When a session starts, `actual plugin update --background` is launched
-#     and left running: the CLI keeps this plugin up to date, at most once a
-#     day, and never prints anything. A CLI without the subcommand exits at
-#     once, as unseen.
+#   - When a Claude Code session starts, `actual plugin update --background`
+#     is launched and left running: the CLI keeps this plugin up to date, at
+#     most once a day, and never prints anything. A CLI without the subcommand
+#     exits at once, as unseen. Never under Codex: an update there turns the
+#     hooks off until the user trusts them again in /hooks, and replaces the
+#     plugin directory the running session's own hooks are read from.
 #   - A CLI that is missing, cannot run, or is older than this plugin needs
 #     (cli_block_message) is shown to the user, who cannot work here until it
 #     is fixed: turn-start.sh blocks the first prompt with the same message.
@@ -67,9 +69,8 @@ if [ "$count" -eq 0 ]; then
   exit 0
 fi
 
-if have_actual && is_session_startup "$envelope"; then
-  if is_codex_host; then agent=codex; else agent=claude; fi
-  actual plugin update --background --agent "$agent" </dev/null >/dev/null 2>&1 &
+if have_actual && is_session_startup "$envelope" && ! is_codex_host; then
+  actual plugin update --background --agent claude </dev/null >/dev/null 2>&1 &
 fi
 
 # The block is shown to the user, and the refresh's news waits on disk for the

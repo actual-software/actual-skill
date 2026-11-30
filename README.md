@@ -63,7 +63,7 @@ codex plugin add actual-cli@actual-cli-skills
 
 [Codex plugin](docs/install.md#codex-plugin) has the details.
 
-With actual 0.18.0 or later, the CLI keeps the plugin up to date in both Claude Code and Codex: when a session starts in a repository with rules, it checks for a new plugin version in the background, at most once a day. In Codex, trust the updated hooks again in `/hooks`. In a repository with rules, a CLI that is missing or too old for the plugin stops the session's prompts with what to install or run.
+With actual 0.18.0 or later, the CLI keeps the plugin up to date in Claude Code: when a session starts in a repository with rules, it checks for a new plugin version in the background, at most once a day. In Codex, update it yourself with `actual plugin update` or `codex plugin marketplace upgrade actual-cli-skills`, then trust the updated hooks in your next thread. In a repository with rules, a CLI that is missing or too old for the plugin stops the session's prompts with what to install or run.
 
 `npx skills add actual-software/actual-skill` installs the skills alone, without the checks, in Claude Code or another agent.
 
