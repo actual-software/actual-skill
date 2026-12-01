@@ -4,9 +4,9 @@
 # Sourced by plan-gate.sh, plan-approval.sh, impl-gate.sh, report-use-allow.sh,
 # rules-brief.sh, preflight.sh, turn-start.sh, session-end.sh, session-summary.sh
 # and gate-answer.sh, under Claude Code and under Codex (see "Host" below). Its
-# own writes are the capability cache and the refresh's kept news, both under
-# ~/.cache/actual-skill (see have_adr_v2 and adr_refresh_keep_news); the CLI's
-# refresh step writes .actual/rules/ itself (see adr_refresh_step).
+# own writes are the version cache and the refresh's kept news, both under
+# ~/.cache/actual-skill (see installed_cli_version and adr_refresh_keep_news);
+# the CLI's refresh step writes .actual/rules/ itself (see adr_refresh_step).
 #
 # Portability: bash 3.2+ (stock macOS) and Linux. Deliberately depends on NOTHING
 # beyond bash builtins, `command`, `git`, and the POSIX `cat`, `mktemp`, `sleep`
@@ -24,7 +24,7 @@ set -uo pipefail
 # --- Host: Claude Code or Codex ---
 #
 # The same scripts serve both agents. hooks/hooks.json (Claude Code) runs them
-# as they are; hooks/codex-hooks.json (Codex) runs every one with
+# as they are; hooks/codex-user-hooks.json (Codex) runs every one with
 # ACTUAL_HOOK_HOST=codex. Unset, or any other value, is Claude Code, so nothing
 # about the Claude Code path depends on this variable being set. What differs
 # under Codex, all of it decided by the helpers below:
@@ -35,9 +35,8 @@ set -uo pipefail
 #     and the CLI reads the turn's mode from the rollout (plan-gate.sh);
 #   - there is no CLAUDE_PROJECT_DIR (resolve_repo_root);
 #   - a notice is a bare systemMessage (emit_pretooluse_notice);
-#   - the text that asks the agent to offer an install names no Claude Code
-#     tool (codex_phrasing);
-#   - the CLI must name the codex-hook capability marker (have_codex_hook).
+#   - the CLI must be new enough for --codex-hook (cli_block_message);
+#   - ACTUAL_PLUGIN_VERSION comes from .codex-plugin/plugin.json (end of file).
 is_codex_host() {
   [ "${ACTUAL_HOOK_HOST:-}" = "codex" ]
 }
@@ -206,28 +205,45 @@ is_session_startup() {
   [ "${s#*\"source\":\"startup\"}" != "$s" ]
 }
 
+# True when a Stop envelope ($1) says this Stop follows one a hook forced
+# (stop_hook_active), matched the way is_session_startup matches.
+is_stop_hook_active() {
+  local s="$1"
+  s=${s// /}
+  s=${s//$'\n'/}
+  s=${s//$'\t'/}
+  s=${s//$'\r'/}
+  [ "${s#*\"stop_hook_active\":true}" != "$s" ]
+}
+
 # --- CLI detection ---
 
 have_actual() {
   command -v actual >/dev/null 2>&1
 }
 
-# The oldest CLI release this plugin supports. 0.8.0 is the first whose
-# `session summary --json` returns the line the band above the prompt shows.
-# Raise it in the change that starts relying on a newer release, along with
-# plugin.json's version and the README's requirement.
-MIN_CLI_VERSION=0.8.0
+# The oldest CLI release this plugin supports. 0.19.0 is the first with
+# `actual update --auto`, which preflight.sh runs as a session starts, and the
+# one that writes the Codex hooks (`actual plugin update`). Raise it in the
+# change that starts relying on a newer release, along with the requirement on
+# docs.actual.ai's Install the plugin page. Below it, in a repository with rules, the hooks block
+# (cli_block_message).
+MIN_CLI_VERSION=0.19.0
 
-# The oldest release every check runs in full on. 0.7.0 added the
-# UserPromptSubmit dispatch turn-start.sh needs, and without it the Stop check
-# misses work committed during a turn. Below this version the upgrade offer
-# interrupts the task when a session starts (min_version_interrupt). Raise it
-# in the change that makes a check rely on a newer release.
-GATES_MIN_CLI_VERSION=0.7.0
-
-# Seconds each `actual` call preflight.sh makes may take: the budget the mod
+# Seconds each `actual --version` a hook makes may take: the budget the mod
 # gives each of its own spawns (SPAWN_TIMEOUT_MS in register.js).
 CLI_CALL_TIMEOUT=2
+
+# Seconds preflight.sh waits for `actual update --auto` as a session starts.
+# The CLI keeps to a 20-second budget of its own; the rest of the hook (the
+# refresh, the version check) must still fit in its 30-second timeout.
+UPDATE_CALL_TIMEOUT=22
+
+# The exit status actual-cli uses for a version refusal: this CLI is below the
+# supported minimum, or the plugin that called it is. Only this status is a
+# version block. Exit 3 stays an ordinary CLI failure (API and service errors).
+# The CLI prints the reason, with what to run, as one line on stderr.
+VERSION_BLOCK_EXIT=78
 
 # Run `actual "$@"` with stdin closed and print its stdout. A call still running
 # after CLI_CALL_TIMEOUT seconds is killed and fails with status 124, as
@@ -244,7 +260,7 @@ run_actual() {
 run_actual_within() {
   local limit="$1" errfile="$2" out pid watchdog status
   shift 2
-  out=$(mktemp "${TMPDIR:-/tmp}/actual-preflight.XXXXXX") || return 124
+  out=$(mktemp "${TMPDIR:-/tmp}/actual-cli.XXXXXX") || return 124
   actual "$@" </dev/null >"$out" 2>"$errfile" &
   pid=$!
   # The watchdog kills its own sleep when it is stopped, so a call that answers
@@ -293,35 +309,12 @@ version_older_than() {
   return 1
 }
 
-# True when plan-check exited 2 because this CLI build has no such subcommand.
-# Used by the gate instead of a --help spawn: an unknown subcommand must fail
-# open with upgrade guidance, not be treated as a deny (exit 2 fallback).
-is_unrecognized_plan_check() {
-  local err
-  err=$(<"$1") || return 1
-  case "$err" in
-    *unrecognized\ subcommand*plan-check*) return 0 ;;
-  esac
-  return 1
-}
-
-# impl-check's own counterpart of is_unrecognized_plan_check.
-is_unrecognized_impl_check() {
-  local err
-  err=$(<"$1") || return 1
-  case "$err" in
-    *unrecognized\ subcommand*impl-check*) return 0 ;;
-  esac
-  return 1
-}
-
 # True when a plan-check/impl-check exit 2 came from the CLI rejecting its own
 # invocation (clap argument parsing: a bad ACTUAL_IMPL_CHECK_MAX_ROUNDS value,
 # a version-skewed flag) rather than from a deny. Every clap error starts with
 # "error: "; the CLI's deny reasons never do. Rejected before the judge ran, so
 # no round limit ever breaks the loop -- the gates must fail open on this, not
-# block. Check is_unrecognized_* first: that stderr also starts with "error: "
-# but gets its own upgrade guidance.
+# block.
 is_cli_usage_error() {
   local err
   err=$(<"$1") || return 1
@@ -331,52 +324,30 @@ is_cli_usage_error() {
   return 1
 }
 
-# impl-check's UserPromptSubmit dispatch (CLI 0.7.0) post-dates impl-check,
-# and a CLI without it runs the whole check on that envelope instead of
-# recording where the turn starts. The dispatch has no flag of its own, so this
-# reads the help that documents it; no earlier release names the event there.
-have_turn_start() {
-  local help
-  help=$(actual impl-check --help 2>/dev/null) || return 1
-  case "$help" in
-    *UserPromptSubmit*) return 0 ;;
-  esac
-  return 1
-}
-
-# The first CLI release that reads ADR header v2. User-facing text says it in one
-# place; register.js repeats the number in its own OLD CLI line and must be kept
-# in step by hand.
-ADR_V2_MIN_CLI=0.9.0
-
-# ADR header v2 (a YAML header at the top of a rule file) is read by the CLI, not
-# by this plugin, and a CLI that predates it reads such a file as a flat v1
-# document: wrong scope, wrong briefs, nothing said. There is no flag to probe, so
-# like have_turn_start this reads the help that documents it. `rules brief --help`
-# names the capability marker `adr-header-v2` (actual-cli 0.9.0, AK-962). The
-# marker is an agreed literal, not a version comparison: it is true for exactly
-# the builds that parse the header.
+# --- Versions the plugin needs ---
 #
-# The answer is a property of the installed binary, so it is cached on disk, keyed
-# by the binary's absolute path, instead of re-spawning the CLI on every Read,
-# prompt, Stop and plan exit of a v2 repository. An entry is valid only while it
-# is newer than the binary (`-nt`, a builtin: a hit spawns nothing). That test
-# cannot see a replacement that keeps an older mtime, which is what Homebrew does
-# (it installs the release archive's build time). So `refresh` re-probes: preflight
-# passes it at every SessionStart and turn-start at every prompt, which bounds a
-# stale entry to one turn, and only a definite answer is stored. A cache that cannot be read or written is
-# a miss, never an error: the probe runs and the hook proceeds.
+# MIN_CLI_VERSION above is the plugin's one minimum for the hooks.
+
+# The installed CLI's version is a property of the binary, so it is cached on
+# disk, keyed by the binary's absolute path, instead of spawning
+# `actual --version` on every edit, prompt and Stop. An entry is valid only
+# while it is newer than the binary (`-nt`, a builtin: a hit spawns nothing).
+# That test cannot see a replacement that keeps an older mtime, which is what
+# Homebrew does (it installs the release archive's build time). So `refresh`
+# reads the version again: preflight passes it at every SessionStart and
+# turn-start at every prompt, which bounds a stale entry to one turn, and only
+# a version that was read is stored. A cache that cannot be read or written is
+# a miss, never an error.
 #
-# The same cache holds the Codex capability (have_codex_hook) and a CLI's lack of
-# `adr refresh` (adr_refresh_step), each under a name of its own: $1 is that
-# name, adr-v2 when omitted.
-adr_v2_cache_file() {
+# The same cache holds a CLI's lack of `adr refresh` (adr_refresh_step), under a
+# name of its own: $1 is that name.
+cli_cache_file() {
   local bin
   bin=$(command -v actual) || return 1
   [ -n "$bin" ] || return 1
   # PATH may name a relative directory; two working directories would share a key.
   case "$bin" in /*) ;; *) bin="$PWD/${bin#./}" ;; esac
-  cache_path "${1:-adr-v2}" "$bin"
+  cache_path "$1" "$bin"
 }
 
 # Print the cache entry named $1 for the absolute path $2, under
@@ -402,106 +373,28 @@ store_cli_verdict() {
     || rm -f "$tmp" 2>/dev/null
 }
 
-# $1 = refresh skips the read and rewrites the entry. Returns 0 when the CLI names
-# the marker, 1 when it does not or cannot be asked.
-have_adr_v2() {
-  have_cli_marker adr-v2 adr-header-v2 "${1:-}" rules brief --help
-}
-
-# The cached capability probe behind have_adr_v2 and have_codex_hook. $1 names the
-# cache entry, $2 is the marker to find, $3 is refresh or empty, and the rest is
-# the `actual` invocation whose output documents the marker.
-have_cli_marker() {
-  local name="$1" marker="$2" mode="$3" file bin help verdict
-  shift 3
-  file=$(adr_v2_cache_file "$name") || file=""
-  if [ -n "$file" ] && [ "$mode" != refresh ]; then
+# cli_version through the cache above. $1 = refresh skips the read and rewrites
+# the entry. Same output and statuses as cli_version.
+installed_cli_version() {
+  local file="" bin cached="" out status re='^[0-9]+\.[0-9]+\.[0-9]+$'
+  file=$(cli_cache_file version) || file=""
+  if [ -n "$file" ] && [ "${1:-}" != refresh ]; then
     bin=$(command -v actual)
-    if [ -f "$file" ] && [ "$file" -nt "$bin" ]; then
-      verdict=
-      IFS= read -r verdict <"$file" || true
-      case "$verdict" in
-        supported) return 0 ;;
-        unsupported) return 1 ;;
-      esac
+    # Only an entry this user owns, in a directory this user owns: one planted
+    # by someone else could block every edit, or skip the version floors.
+    if [ -f "$file" ] && [ -O "$file" ] && [ -O "${file%/*}" ] && [ "$file" -nt "$bin" ]; then
+      IFS= read -r cached <"$file" || true
+      if [[ $cached =~ $re ]]; then
+        printf '%s' "$cached"
+        return 0
+      fi
     fi
   fi
-  # No entry, or not a usable one. A failed spawn says nothing about the CLI, so
-  # it is not stored.
-  help=$(actual "$@" 2>/dev/null) || return 1
-  case "$help" in
-    *"$marker"*) verdict=supported ;;
-    *) verdict=unsupported ;;
-  esac
-  [ -n "$file" ] && store_cli_verdict "$file" "$verdict"
-  [ "$verdict" = supported ]
-}
-
-# True when the file opens with an ADR header v2, by the rule the CLI's own parser
-# applies (frontmatter_end in actual-cli's src/rules/parse.rs, the source of truth:
-# read it before changing this). A leading UTF-8 BOM is ignored; the first line is
-# `---` once trailing whitespace is trimmed; a closing `---` follows; and no line
-# between them is an unindented ATX heading, because a block with a heading in it
-# is a markdown horizontal rule and the parser reads the file as v1. This plugin
-# still never parses YAML: it only finds the fences. Reads with builtins and stops
-# at the closing fence, so a v1 file (which starts with a `# ` title) costs one
-# `read` and nothing is spawned. Mirrored by hasV2Header in register.js.
-rules_file_has_v2_header() {
-  local line first=1 heading=0 hashes rest
-  while IFS= read -r line || [ -n "$line" ]; do
-    line=${line%$'\r'}
-    if [ "$first" = 1 ]; then
-      first=0
-      line=${line#$'\xef\xbb\xbf'}
-      line=${line%"${line##*[![:space:]]}"}
-      [ "$line" = '---' ] || return 1
-      continue
-    fi
-    case "$line" in [[:space:]]*) continue ;; esac
-    line=${line%"${line##*[![:space:]]}"}
-    [ "$line" = '---' ] && { [ "$heading" = 0 ]; return; }
-    hashes=${line%%[!#]*}
-    rest=${line:${#hashes}}
-    if [ "${#hashes}" -ge 1 ] && [ "${#hashes}" -le 6 ]; then
-      case "$rest" in ' '*) heading=1 ;; esac
-    fi
-  done <"$1"
-  return 1
-}
-
-# True when any rule file in the directory opens with an ADR header v2.
-rules_have_v2_header() {
-  local dir="$1" f
-  [ -d "$dir" ] || return 1
-  for f in "$dir"/*.md; do
-    [ -e "$f" ] || continue
-    # A file that cannot be opened is skipped, as the CLI skips it.
-    rules_file_has_v2_header "$f" 2>/dev/null && return 0
-  done
-  return 1
-}
-
-# True when this repository has v2 rule files and the installed CLI cannot read
-# them. The only state that changes behaviour: a v1 repository, or a CLI that
-# has the marker, behaves exactly as before. Callers have already checked
-# have_actual, because the probe spawns it. The cheap file check goes first so a
-# v1 repository never spawns the probe.
-adr_v2_unsupported() {
-  rules_have_v2_header "$1" && ! have_adr_v2 "${2:-}"
-}
-
-# The first CLI release that speaks Codex's hook contract (`--codex-hook` on
-# plan-check, impl-check, rules brief and session summary). Raise it with the
-# README's Codex requirement.
-CODEX_HOOK_MIN_CLI=0.15.0
-
-# True when the installed CLI has `--codex-hook`. Like have_adr_v2 this reads the
-# capability marker the help documents (`Capability marker: codex-hook`), not a
-# version, and caches the answer per binary. Every Codex hook needs it: an older
-# CLI rejects the flag, so preflight offers the upgrade and the gates stand down.
-# $1 = refresh, as for have_adr_v2.
-have_codex_hook() {
-  have_cli_marker codex-hook codex-hook "${1:-}" plan-check --help
+  out=$(cli_version)
+  status=$?
+  [ "$status" -eq 0 ] || return "$status"
+  [ -n "$file" ] && store_cli_verdict "$file" "$out"
+  printf '%s' "$out"
 }
 
 # --- The ADR refresh step (`actual adr refresh`) ---
@@ -526,7 +419,7 @@ have_codex_hook() {
 #
 # A CLI without the command (every release before it) answers with clap's
 # "unrecognized subcommand", exit 2. That answer is cached per binary like the
-# capability markers above, so such a CLI costs one spawn and then none until
+# version above, so such a CLI costs one spawn and then none until
 # the binary changes or a session start or prompt asks again. A version
 # comparison would not do: a build from actual-cli's main reports the last
 # release's number and has the command.
@@ -565,8 +458,8 @@ ADR_REFRESH_REPO_ROOT=""
 
 # Run the refresh for this hook. $1 is tool or turn (the time box above); $2 =
 # recheck asks a CLI again that the cache says has no refresh, which preflight.sh
-# does once a session and turn-start.sh once a prompt, as they re-probe the
-# capability markers. Returns 0 when the refresh ran and its report is in
+# does once a session and turn-start.sh once a prompt, as they re-read the
+# installed version. Returns 0 when the refresh ran and its report is in
 # ADR_REFRESH_REPORT, 1 otherwise; a failure of any kind leaves the hook to go on
 # exactly as it would have. ADR_REFRESH_EXIT holds the CLI's exit status when it
 # ran at all, for rules-brief.sh's ACTUAL_HOOK_DEBUG trace.
@@ -601,10 +494,10 @@ adr_refresh_step() {
   ADR_REFRESH_STATE=no-cli
   have_actual || return 1
 
-  # The cached "no refresh", read the way have_cli_marker reads its entries:
+  # The cached "no refresh", read the way installed_cli_version reads its entry:
   # only while it is newer than the binary.
   ADR_REFRESH_STATE=unsupported
-  file=$(adr_v2_cache_file adr-refresh) || file=""
+  file=$(cli_cache_file adr-refresh) || file=""
   if [ -n "$file" ] && [ "$mode" != recheck ] && [ -f "$file" ] \
      && [ "$file" -nt "$(command -v actual)" ]; then
     IFS= read -r verdict <"$file" || true
@@ -889,289 +782,105 @@ docs_adr_decision_files() {
   printf '%s' "$n"
 }
 
-# --- Operator-facing messages ---
-
-# Install matrix mirrors the one documented in skills/actual/SKILL.md.
+# --- When the hooks must block ---
 #
-# Phrased as an instruction to the agent, not just information for a human: the
-# agent reads this text as SessionStart additionalContext, so ask it to actively
-# offer the install rather than passively describe it. It must still ask the user
-# first -- installing a global CLI is a machine-wide change the agent should never
-# make unprompted. Do not use it from impl-gate.sh: Stop's systemMessage is shown to
-# the user and never reaches Claude (see stop_install_notice).
-#
-# additionalContext is advisory, not a directive the agent is forced to
-# act on -- unlike a deny, nothing about the hook protocol makes the agent interrupt
-# what it is already doing to surface this. Observed on Claude Code 2.1.206, in two
-# stages:
-#   1. A softer "offer to install" phrasing, dropped into a session already mid-task
-#      (a feature plan already underway), was silently absorbed into context and
-#      never mentioned in any reply.
-#   2. Adding "regardless of what else is in progress" / "in your very next reply"
-#      fixed that -- the agent did mention it -- but then proceeded straight through
-#      plan approval into implementation without ever getting an actual answer.
-#      Mentioning something in passing and pausing for a decision are different
-#      behaviors, and the text has to ask for the second one explicitly: naming the
-#      question tool (AskUserQuestion, matching SKILL.md's existing convention) and
-#      saying in so many words that a mention followed by continuing anyway does not
-#      count as asking.
-# This is still a probability improvement, not a guarantee: the fail-open contract
-# (see plan-gate.sh) means a missing CLI can never become a real interrupt (a deny)
-# just to make this more reliable, so the agent is always free to disregard it.
-#
-# Every SessionStart emits this, compaction and resume included, so it asks the
-# agent not to repeat an offer the user already declined. plan-gate.sh's copy is a
-# PreToolUse systemMessage, which reaches the user and not Claude.
-install_message() {
-  cat <<'EOF'
-Actual plan-stage governance is configured for this repository (.actual/rules/ is
-present), but the `actual` CLI is not on PATH, so plans are not being checked.
+# In a repository with committed rules, governance either runs or stops the
+# agent: a CLI that is missing, cannot run, or is older than this plugin needs
+# would otherwise leave the user believing their work is checked when it is
+# not. Each hook blocks in its own event's way (emit_version_block), and the
+# message says what to install or run. The CLI makes the same call from its
+# side: it refuses a plugin, or itself, that is too old with exit
+# VERSION_BLOCK_EXIT and a one-line message on stderr (version_refusal).
 
-This is worth interrupting the current task for: mention it in your very next reply,
-regardless of what else is in progress. Offer to install it now rather than just
-describing the steps -- ask using an interactive question tool (e.g. AskUserQuestion)
-so your turn actually pauses for the user's answer, and do not continue this task --
-exploring, planning, or implementing -- until they respond. Mentioning this and then
-carrying on anyway does not satisfy this; wait for the answer first. If the user
-already declined it in this session, don't ask again.
-
-If they agree, run one of these with the Bash tool:
-  npm install -g @actualai/actual
-  brew install actual-software/actual/actual
-
-Then verify with: actual --version. If they decline, don't run anything --
-installation stays optional -- but only resume the original task once they have
-actually answered either way.
-Docs: https://docs.actual.ai/install-cli
-EOF
+# Prints why the hooks must block for the rules directory $1, and fails when
+# they need not. $2 = refresh reads the installed version afresh (see
+# installed_cli_version). A version that cannot be read, or not in time, is not
+# a reason to block: the CLI's own exit status decides then.
+cli_block_message() {
+  local dir="$1" cur status need="$MIN_CLI_VERSION"
+  # npm and Homebrew may remove the old binary for a moment while actual
+  # upgrades itself; then this is an update, not a missing CLI.
+  if ! have_actual && cli_upgrade_in_progress; then
+    sleep 1
+    if ! have_actual; then
+      printf '%s' 'The actual CLI is updating right now. Try again in a minute.'
+      return 0
+    fi
+  fi
+  if ! have_actual; then
+    printf "Actual can't find the actual CLI on this session's PATH. %s, or add the folder that holds it to the PATH your agent starts with. %s" "$(install_advice)" "$OFF_SWITCH_ADVICE"
+    return 0
+  fi
+  cur=$(installed_cli_version "${2:-}")
+  status=$?
+  # `actual --version` failed: installed, but broken (npm's launcher without its
+  # platform package, say), which `brew install` would leave as it is.
+  if [ "$status" -eq 2 ] && cli_upgrade_in_progress; then
+    printf '%s' 'The actual CLI is updating right now. Try again in a minute.'
+    return 0
+  fi
+  if [ "$status" -eq 2 ]; then
+    printf '%s %s' 'The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.' "$OFF_SWITCH_ADVICE"
+    return 0
+  fi
+  [ "$status" -eq 0 ] || return 1
+  version_older_than "$cur" "$need" || return 1
+  printf 'This Actual plugin needs actual %s or newer (you have %s). %s, then try again. %s' \
+    "$need" "$cur" "$(upgrade_advice)" "$OFF_SWITCH_ADVICE"
 }
 
-upgrade_message() {
-  cat <<'EOF'
-Actual plan-stage governance is configured for this repository (.actual/rules/ is
-present), but the installed `actual` CLI has no `plan-check` subcommand, so plans
-are not being checked.
+# The way out each block names, for a person who wants to work here without
+# Actual until the CLI is fixed.
+OFF_SWITCH_ADVICE='To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
 
-This is worth interrupting the current task for: mention it in your very next reply,
-regardless of what else is in progress. Offer to upgrade it now rather than just
-describing the steps -- ask using an interactive question tool (e.g. AskUserQuestion)
-so your turn actually pauses for the user's answer, and do not continue this task --
-exploring, planning, or implementing -- until they respond. Mentioning this and then
-carrying on anyway does not satisfy this; wait for the answer first.
-
-If they agree, run one of these with the Bash tool:
-  npm install -g @actualai/actual@latest
-  brew upgrade actual-software/actual/actual
-
-Then verify with: actual plan-check --help. If they decline, don't run anything --
-upgrading stays optional -- but only resume the original task once they have
-actually answered either way.
-EOF
+# True while an upgrade of actual holds the CLI's self-update lock (an flock
+# on <config dir>/self-update.lock, held while npm or Homebrew runs). Needs
+# perl, which macOS and Linux ship; without it this is false.
+cli_upgrade_in_progress() {
+  local dir lock
+  # The config directory, found in the order actual-cli's config::paths::config_dir uses.
+  if [ -n "${ACTUAL_CONFIG:-}" ]; then
+    dir=${ACTUAL_CONFIG%/*}
+  else
+    dir=${ACTUAL_CONFIG_DIR:-${HOME:-}/.actualai/actual}
+  fi
+  lock="${dir}/self-update.lock"
+  [ -f "$lock" ] && command -v perl >/dev/null 2>&1 || return 1
+  # Only EWOULDBLOCK means held: another error (an NFS home, where an
+  # exclusive lock needs a file open for writing, say) is not an update.
+  perl -MFcntl=:flock -e 'open(my $f, "+<", $ARGV[0]) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 1 : ($!{EWOULDBLOCK} ? 0 : 1))' "$lock" 2>/dev/null
 }
 
-# For a repository with committed rules whose `actual` is on PATH but fails
-# `actual --version`. Nothing there is checked, and the gates only report that
-# they did not run, so this asks the way install_message does. A CLI that
-# cannot run cannot name the channel that installed it, so both commands go
-# out, and Homebrew's is `reinstall` because `brew install` leaves an installed
-# formula as it is.
-reinstall_interrupt() {
-  cat <<'EOF'
-Actual governance is configured for this repository (.actual/rules/ is present),
-but the installed `actual` CLI does not run: `actual --version` failed, so no plan
-or diff is being checked.
-
-This is worth interrupting the current task for: mention it in your very next reply,
-regardless of what else is in progress. Offer to reinstall it now rather than just
-describing the steps -- ask using an interactive question tool (e.g. AskUserQuestion)
-so your turn actually pauses for the user's answer, and do not continue this task --
-exploring, planning, or implementing -- until they respond. Mentioning this and then
-carrying on anyway does not satisfy this; wait for the answer first. If the user
-already declined it in this session, don't ask again.
-
-If they agree, run whichever of these installed it, with the Bash tool:
-  npm install -g @actualai/actual
-  brew reinstall actual-software/actual/actual
-
-Check which first: `ls -l "$(command -v actual)"` shows a link into Homebrew's
-Cellar for a Homebrew install and into node_modules for an npm one. Running the
-other command would add a second copy instead of repairing this one, so ask the
-user if neither applies.
-
-Then verify with: actual --version. If they decline, don't run anything --
-reinstalling stays optional -- but only resume the original task once they have
-actually answered either way.
-EOF
+# How to install the CLI, as a sentence without its full stop.
+install_advice() {
+  printf '%s' 'Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual"'
 }
 
-# Upgrade advice for a CLI older than MIN_CLI_VERSION, which preflight.sh gives
-# in a repository with committed rules, in one of three forms. $1 is the
-# installed version.
-#
-# This one is for a CLI older than GATES_MIN_CLI_VERSION when a session starts.
-# Some check there is not running in full, so the user believes their work is
-# governed when part of it is not: the false sense of safety that earns
-# install_message its interrupt-and-wait wording.
-min_version_interrupt() {
-  local installed="$1" how
-  how=$(upgrade_instructions)
-  cat <<EOF
-Actual governance is configured for this repository (.actual/rules/ is present),
-but the installed \`actual\` CLI is ${installed} and its checks need ${GATES_MIN_CLI_VERSION} or
-later to run in full, so some of your changes can go unchecked. This plugin
-needs ${MIN_CLI_VERSION} or later.
-
-This is worth interrupting the current task for: mention it in your very next reply,
-regardless of what else is in progress. Offer to upgrade it now rather than just
-describing the steps -- ask using an interactive question tool (e.g. AskUserQuestion)
-so your turn actually pauses for the user's answer, and do not continue this task --
-exploring, planning, or implementing -- until they respond. Mentioning this and then
-carrying on anyway does not satisfy this; wait for the answer first.
-
-${how}
-
-Then verify with: actual --version. If they decline, don't run anything --
-upgrading stays optional -- but only resume the original task once they have
-actually answered either way.
-EOF
-}
-
-# The same news for every later SessionStart: resume, clear, compact and fork.
-# The interrupt asked when the session started, and asking that way again after
-# each compaction would put a user who said no in front of the same blocking
-# question until they upgrade. So this asks at a pause, and not after a no.
-min_version_reminder() {
-  local installed="$1" how
-  how=$(upgrade_instructions)
-  cat <<EOF
-Actual governance is configured for this repository (.actual/rules/ is present),
-but the installed \`actual\` CLI is ${installed} and its checks need ${GATES_MIN_CLI_VERSION} or
-later to run in full, so some of your changes can go unchecked. This plugin
-needs ${MIN_CLI_VERSION} or later.
-
-This session is already under way, so this does not need to interrupt the task
-in progress. At a natural pause, such as the end of your next reply, mention it
-once and offer to upgrade, asking with an interactive question tool (e.g.
-AskUserQuestion). If the user already declined it in this session, don't ask again.
-
-${how}
-
-Then verify with: actual --version. If they decline, don't run anything --
-upgrading stays optional.
-EOF
-}
-
-# The ADR header v2 counterpart of the upgrade messages above. Same escalation
-# as them, for the same reason: the gates are supposed to block, and against v2
-# files an old CLI would judge from the wrong scope, so the user believes they
-# are governed when they are not. The gates stand down on this path (see
-# adr_v2_unsupported), so nothing is checked until the CLI is upgraded.
-adr_v2_upgrade_message() {
-  local msg
-  msg=$(cat <<'EOF'
-Actual governance is configured for this repository, and its .actual/rules/ files
-use the ADR header v2 format (a YAML header at the top of each file), but the
-installed `actual` CLI is too old to read it (it needs @MIN_CLI@ or newer). Plans and
-changes are not being checked against these rules, and rule briefing is off, until
-the CLI is upgraded.
-
-This is worth interrupting the current task for: mention it in your very next reply,
-regardless of what else is in progress. Offer to upgrade it now rather than just
-describing the steps -- ask using an interactive question tool (e.g. AskUserQuestion)
-so your turn actually pauses for the user's answer, and do not continue this task --
-exploring, planning, or implementing -- until they respond. Mentioning this and then
-carrying on anyway does not satisfy this; wait for the answer first.
-
-If they agree, run one of these with the Bash tool:
-  npm install -g @actualai/actual@latest
-  brew upgrade actual-software/actual/actual
-
-Then verify with: actual rules brief --help (it should name adr-header-v2). If they
-decline, don't run anything -- upgrading stays optional -- but only resume the
-original task once they have actually answered either way.
-EOF
-)
-  printf '%s\n' "${msg//@MIN_CLI@/$ADR_V2_MIN_CLI}"
-}
-
-# One line, for the places the full message above does not fit: a PreToolUse
-# notice and Stop's user-facing systemMessage, both repeated on every plan and
-# every turn. What failed and the command that fixes it.
-adr_v2_standdown_notice() {
-  printf '%s' "Actual governance stood down: .actual/rules/ uses the ADR header v2 format, which the installed \`actual\` CLI is too old to read (needs ${ADR_V2_MIN_CLI}+), so $1. Upgrade with \`npm install -g @actualai/actual@latest\` or \`brew upgrade actual-software/actual/actual\`."
-}
-
-# For a CLI from GATES_MIN_CLI_VERSION up to MIN_CLI_VERSION. Every check runs
-# on it, so nothing it lacks leaves work unchecked, and the agent offers the
-# upgrade at a pause rather than stopping the task. preflight.sh appends this
-# to the message that governance is active.
-min_version_offer() {
-  local installed="$1" how
-  how=$(upgrade_instructions)
-  cat <<EOF
-The installed \`actual\` CLI is ${installed}, and the actual plugin loaded in this
-session needs ${MIN_CLI_VERSION} or later, so some of what it adds may not work as
-documented.
-
-Every check above runs on this version, so this does not need to interrupt the
-task in progress. At a natural pause, such as the end of your next reply, mention
-it once and offer to upgrade, asking with an interactive question tool (e.g.
-AskUserQuestion). If the user already declined it in this session, don't ask again.
-
-${how}
-
-Then verify with: actual --version. If they decline, don't run anything --
-upgrading stays optional.
-EOF
+# How to upgrade a CLI older than MIN_CLI_VERSION, as a sentence without its
+# full stop. Before 0.19.0, `actual self-update` on a Homebrew or npm install
+# only prints that tool's command, so name the commands themselves.
+upgrade_advice() {
+  printf '%s' 'Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"'
 }
 
 # For a repository whose docs/adr/ holds decision files while .actual/rules/
-# holds none, where a session start used to say nothing: no check reads those
-# decisions, and the refresh is what writes their rule files. $1 is how many
-# files (docs_adr_decision_files), $2 the refresh step's state and $3 the
-# installed version, which the upgrade offer names. Offered at a pause, as
-# min_version_offer is: the session loses nothing it had before.
+# holds none, which nothing blocks: no check reads those decisions, and the
+# refresh is what writes their rule files. $1 is how many files
+# (docs_adr_decision_files), $2 the refresh step's state and $3 the installed
+# version, which the upgrade advice names. Offered at a pause: the session
+# loses nothing it had before.
 docs_adr_without_rules_notice() {
-  local n="$1" state="$2" installed="${3:-}" how lead
-  lead="This repository keeps ${n} decision file(s) under docs/adr/, but .actual/rules/
-holds no rule files, so no plan or diff is checked against those decisions."
+  local n="$1" state="$2" installed="${3:-}" lead ask
+  lead="This repository keeps ${n} decision file(s) under docs/adr/, but .actual/rules/ holds no rule files, so no plan or diff is checked against those decisions."
+  ask="This does not need to interrupt the task in progress. Mention it once, at the end of your next reply, and ask the user whether they want it. Run nothing unless they say yes, and after a no, don't offer it again this session."
   case "$state" in
     no-cli)
-      cat <<EOF
-${lead} The
-\`actual\` CLI writes a rule file for each accepted, normalized ADR there, and it
-is not on PATH.
-
-This does not need to interrupt the task in progress. At a natural pause, such as
-the end of your next reply, mention it once and offer to install it,
-asking with an interactive question tool (e.g.
-AskUserQuestion). If the user already declined it in this session, don't ask again.
-
-If they agree, run one of these with the Bash tool:
-  npm install -g @actualai/actual
-  brew install actual-software/actual/actual
-
-Then verify with: actual adr --help (it should name refresh). If they decline,
-don't run anything -- installation stays optional.
-EOF
+      printf '%s\n\n%s\n\n%s\n' "${lead} The actual CLI writes a rule file for each accepted, normalized ADR there, and it isn't installed." \
+        "$ask" "$(install_advice). Then check with: actual adr --help (it should name refresh)."
       ;;
     unsupported)
-      how=$(upgrade_instructions)
-      cat <<EOF
-${lead} This
-plugin's hooks write them with \`actual adr refresh\`, which the installed
-\`actual\` CLI${installed:+ (${installed})} doesn't have yet.
-
-This does not need to interrupt the task in progress. At a natural pause, such as
-the end of your next reply, mention it once and offer to upgrade,
-asking with an interactive question tool (e.g.
-AskUserQuestion). If the user already declined it in this session, don't ask again.
-
-${how}
-
-Then verify with: actual adr --help (it should name refresh). If they decline,
-don't run anything -- upgrading stays optional.
-EOF
+      printf '%s\n\n%s\n\n%s.\n' "${lead} Writing them needs actual ${MIN_CLI_VERSION} or newer${installed:+ (you have ${installed})}." \
+        "$ask" "$(upgrade_advice). Then check with: actual adr --help (it should name refresh)"
       ;;
     *)
       cat <<EOF
@@ -1193,154 +902,61 @@ EOF
   esac
 }
 
-# Codex's counterparts of min_version_interrupt and min_version_reminder, for a
-# CLI without `--codex-hook` (have_codex_hook). Under Codex nothing runs on such
-# a CLI -- not the gates and not briefing -- so it always takes the interrupt
-# when a session starts and the reminder after that. $1 is the installed
-# version, empty when cli_version could not read one.
-codex_min_version_interrupt() {
-  local how
-  how=$(upgrade_instructions)
-  cat <<EOF
-$(codex_min_version_lead "$1")
-
-This is worth interrupting the current task for: mention it in your very next reply,
-regardless of what else is in progress. Offer to upgrade it now rather than just
-describing the steps -- ask using an interactive question tool (e.g. AskUserQuestion)
-so your turn actually pauses for the user's answer, and do not continue this task --
-exploring, planning, or implementing -- until they respond. Mentioning this and then
-carrying on anyway does not satisfy this; wait for the answer first.
-
-${how}
-
-Then verify with: actual plan-check --help (it should name codex-hook). If they
-decline, don't run anything -- upgrading stays optional -- but only resume the
-original task once they have actually answered either way.
-EOF
+# The message of a call that exited VERSION_BLOCK_EXIT, from its stderr file
+# $1: the CLI's own line, which says what to run (its last non-empty line, cut
+# to 300 characters, control characters dropped), without the telemetry debug
+# line (take_telemetry_debug_line; called in a subshell, so the caller's own
+# TELEMETRY_DEBUG_LINE is left as it was).
+version_refusal() {
+  local msg="" line
+  take_telemetry_debug_line "$1"
+  # The last non-empty line: a warning the CLI logs first is not the refusal.
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line//[[:cntrl:]]/}
+    line=${line#"${line%%[![:space:]]*}"}
+    [ -n "$line" ] && msg=$line
+  done <"$1" 2>/dev/null
+  msg=${msg%"${msg##*[![:space:]]}"}
+  msg=${msg:0:300}
+  [ -n "$msg" ] || msg='The actual CLI refused to run with this Actual plugin. Run "actual self-update" and "actual plugin update", then start a new session.'
+  printf '%s' "$msg"
 }
 
-codex_min_version_reminder() {
-  local how
-  how=$(upgrade_instructions)
-  cat <<EOF
-$(codex_min_version_lead "$1")
-
-This session is already under way, so this does not need to interrupt the task
-in progress. At a natural pause, such as the end of your next reply, mention it
-once and offer to upgrade, asking with an interactive question tool (e.g.
-AskUserQuestion). If the user already declined it in this session, don't ask again.
-
-${how}
-
-Then verify with: actual plan-check --help (it should name codex-hook). If they
-decline, don't run anything -- upgrading stays optional.
-EOF
+# What the agent reads when a block lands mid-turn: it relays the message, and
+# leaves a machine-wide install or upgrade to the user.
+version_block_for_agent() {
+  printf 'Actual governance is not running in this repository. Tell the user: %s Do not run an install or upgrade command unless the user asks you to.' "$1"
 }
 
-codex_min_version_lead() {
-  local installed="${1:-an older release}"
-  cat <<EOF
-Actual governance is configured for this repository (.actual/rules/ is present),
-but the installed \`actual\` CLI (${installed}) predates its Codex support, which
-needs ${CODEX_HOOK_MIN_CLI} or later. Until it is upgraded, no plan or change is
-checked against these rules and rule briefing is off.
-EOF
-}
-
-# One line for the Stop hook, in the manner of adr_v2_standdown_notice.
-codex_standdown_notice() {
-  printf '%s' "Actual governance stood down: the installed \`actual\` CLI predates its Codex support (needs ${CODEX_HOOK_MIN_CLI}+), so this turn was not checked against .actual/rules/. Upgrade with \`npm install -g @actualai/actual@latest\` or \`brew upgrade actual-software/actual/actual\`."
-}
-
-# The agent-facing messages in this file are written for Claude Code, and three
-# of their phrases name what only Claude Code has: an interactive question tool
-# (AskUserQuestion) and a tool named Bash. Codex's default mode has no question
-# tool -- a question is asked by ending the turn on it -- and calls its shell
-# something else. This rewrites those phrases, and only those, for Codex, so the
-# messages keep one source. A message whose wording drifts from these patterns
-# would keep its Claude Code text; the harness checks no Codex output names
-# either tool.
-codex_phrasing() {
-  local s="$1"
-  s=${s//"ask using an interactive question tool (e.g. AskUserQuestion)
-so your turn actually pauses for the user's answer"/"ask the user in your reply and end your
-turn on that question, so it actually pauses for the user's answer"}
-  s=${s//"asking with an interactive question tool (e.g.
-AskUserQuestion)."/"asking the user in your
-reply."}
-  s=${s//", with the Bash tool:"/":"}
-  s=${s//" with the Bash tool:"/":"}
-  printf '%s' "$s"
-}
-
-# How to upgrade, for the messages above. `actual version --json` names the
-# command for the channel that installed this CLI, which it reads from its own
-# path. Without --check it answers from local facts, so a session start never
-# waits on the registry. A CLI older than that subcommand gets both commands,
-# and a way to tell which applies: running the other would leave a second
-# `actual` on PATH.
-#
-# The agent runs this command on the user's yes, so it is passed on only when
-# it is one actual-cli names for its two channels, compared whole: a prefix
-# match would also pass `npm install -g @actualai/actual @someone/else`. A CLI
-# installed some other way always gets the release page below, which is also
-# the release_url actual-cli reports.
-upgrade_instructions() {
-  local out="" channel="" cmd=""
-  out=$(run_actual version --json) || out=""
-  if [ -n "$out" ] && ! has_unicode_escape "$out"; then
-    channel=$(extract_json_string_field "$out" channel) || channel=""
-    cmd=$(extract_json_string_field "$out" upgrade_command) || cmd=""
-  fi
-  case "$cmd" in
-    'brew upgrade actual-software/actual/actual') ;;
-    'npm install -g @actualai/actual'|'npm install -g @actualai/actual@latest') ;;
-    *) cmd="" ;;
+# Print the block for event $1 (UserPromptSubmit, PreToolUse, Stop or
+# SessionStart) with message $2, in the shape both Claude Code and Codex read.
+# $3 is the hook envelope, which a Stop needs.
+#   UserPromptSubmit  the prompt is not processed, and the user sees why.
+#   PreToolUse        the tool call is denied.
+#   Stop              the turn continues once so the agent tells the user;
+#                     when this Stop already follows one a hook forced
+#                     (stop_hook_active), only the user is told, so it cannot
+#                     loop.
+#   SessionStart      the user sees it before typing anything; the first
+#                     prompt is then blocked with the same message.
+emit_version_block() {
+  local msg s
+  msg=$(json_escape "$2")
+  case "$1" in
+    UserPromptSubmit) printf '{"decision":"block","reason":"%s"}\n' "$msg" ;;
+    PreToolUse)
+      printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' \
+        "$(json_escape "$(version_block_for_agent "$2")")"
+      ;;
+    Stop)
+      if is_stop_hook_active "${3:-}"; then
+        emit_stop_notice_raw "$msg"
+      else
+        emit_stop_block_with_notice_raw "$(json_escape "$(version_block_for_agent "$2")")" "$msg"
+      fi
+      ;;
+    SessionStart) emit_stop_notice_raw "$msg" ;;
   esac
-
-  if [ -n "$cmd" ]; then
-    cat <<EOF
-If they agree, run this with the Bash tool:
-  ${cmd}
-EOF
-  elif [ "$channel" = "other" ]; then
-    cat <<'EOF'
-It was installed without Homebrew or npm, so don't run either of those: each would
-add a second copy instead of upgrading this one. If they agree, help them replace
-it with the latest release from https://github.com/actual-software/actual-releases/releases/latest.
-EOF
-  else
-    cat <<'EOF'
-If they agree, run whichever of these installed it, with the Bash tool:
-  npm install -g @actualai/actual@latest
-  brew upgrade actual-software/actual/actual
-
-Check which first: `ls -l "$(command -v actual)"` shows a link into Homebrew's
-Cellar for a Homebrew install and into node_modules for an npm one. Running the
-other command would add a second copy instead of upgrading this one, so ask the
-user if neither applies.
-EOF
-  fi
-}
-
-# User-facing counterparts of install_message and the upgrade advice above, for
-# impl-gate.sh only. Stop's systemMessage is shown to the user and does not
-# reach Claude, and it is emitted again at the end of every turn until the CLI
-# can actually run the check. The agent-directed essay (AskUserQuestion, "your
-# very next reply") is the wrong text for that channel and that cadence.
-# SessionStart already delivers the essay as additionalContext, which is the
-# channel the agent reads. These stay one sentence: what failed, and the
-# command that fixes it.
-stop_install_notice() {
-  cat <<'EOF'
-Actual implementation governance did not run: the `actual` CLI is not installed, so this turn's diff was not checked against .actual/rules/. Install it with `npm install -g @actualai/actual` or `brew install actual-software/actual/actual`.
-EOF
-}
-
-stop_impl_upgrade_notice() {
-  cat <<'EOF'
-Actual implementation governance did not run: the installed `actual` CLI has no `impl-check` subcommand, so this turn's diff was not checked against .actual/rules/. Upgrade it with `npm install -g @actualai/actual@latest` or `brew upgrade actual-software/actual/actual`.
-EOF
 }
 
 # --- Settings ---
@@ -1510,14 +1126,12 @@ emit_pretooluse_notice() {
     "$msg" "$msg"
 }
 
-# Valid on both hosts as it is. Under Codex the text is rewritten first, since it
-# is the channel the install and upgrade offers reach the agent through. $2, when
-# given, is more context that is already JSON-string-escaped (adr_refresh_news)
-# and follows the text; either one may be empty.
+# Valid on both hosts as it is. $2, when given, is more context that is already
+# JSON-string-escaped (adr_refresh_news) and follows the text; either one may be
+# empty.
 emit_sessionstart_context() {
-  local text="$1" more="${2:-}"
-  is_codex_host && text=$(codex_phrasing "$text")
-  text=$(json_escape "$text")
+  local text more="${2:-}"
+  text=$(json_escape "$1")
   if [ -n "$text" ] && [ -n "$more" ]; then
     text="${text}\\n\\n${more}"
   else
@@ -1829,9 +1443,7 @@ OVERRIDE_COMMAND='/actual:override'
 
 # Print the Claude Code verdict or reason $1 with the command the CLI's denial
 # tells the user to type shown as OVERRIDE_COMMAND. The CLI prints the bare
-# `/override` from the release after 0.18.0, a rewrite that stays, and the
-# plugin's old name `/actual-cli:override` up to 0.18.0; that branch goes in the
-# change that raises GATES_MIN_CLI_VERSION to the later release.
+# `/override` from 0.19.0, MIN_CLI_VERSION.
 #
 # Only the CLI's own sentence changes: the last "Tell the user they can type"
 # in $1, through its "(see `actual check-override --help`)." The rule lines
@@ -1847,7 +1459,7 @@ OVERRIDE_COMMAND='/actual:override'
 show_override_command() {
   local LC_ALL=C
   local s="$1" start='Tell the user they can type `' end='(see `actual check-override --help`).'
-  local head rest sentence name from to out
+  local head rest sentence from to out
   head=${s%"$start"*}
   rest=${s#"$head"}
   if [ "$head" = "$s" ] || [ "${rest#*"$end"}" = "$rest" ]; then
@@ -1856,16 +1468,14 @@ show_override_command() {
   fi
   sentence="${rest%%"$end"*}${end}"
   rest=${rest#*"$end"}
-  for name in '/override' '/actual-cli:override'; do
-    from="\`${name} "
-    to="\`${OVERRIDE_COMMAND} "
-    out=""
-    while [ "${sentence#*"$from"}" != "$sentence" ]; do
-      out="${out}${sentence%%"$from"*}${to}"
-      sentence=${sentence#*"$from"}
-    done
-    sentence="${out}${sentence}"
+  from='`/override '
+  to="\`${OVERRIDE_COMMAND} "
+  out=""
+  while [ "${sentence#*"$from"}" != "$sentence" ]; do
+    out="${out}${sentence%%"$from"*}${to}"
+    sentence=${sentence#*"$from"}
   done
+  sentence="${out}${sentence}"
   printf '%s%s%s' "$head" "$sentence" "$rest"
 }
 
@@ -2168,3 +1778,22 @@ _json_print_span() {
 emit_plan_approval() {
   printf '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":%s}}}\n' "$1"
 }
+
+# --- The plugin's version, on every CLI call ---
+#
+# The CLI refuses a plugin older than it supports, so it has to know which one
+# is calling. Exported once, here, so every `actual` any hook runs inherits it.
+# Read from the manifest of the host running the hook, two levels above this
+# file. A manifest that cannot be read leaves it unset, which the CLI treats as
+# a plugin too old to say.
+if is_codex_host; then
+  _actual_manifest="${BASH_SOURCE[0]%/*}/../../.codex-plugin/plugin.json"
+else
+  _actual_manifest="${BASH_SOURCE[0]%/*}/../../.claude-plugin/plugin.json"
+fi
+# The first "version" key is the top-level one in both manifests; keep it so.
+if { _actual_manifest=$(<"$_actual_manifest"); } 2>/dev/null \
+   && _actual_manifest=$(extract_json_string_field "$_actual_manifest" version); then
+  export ACTUAL_PLUGIN_VERSION="$_actual_manifest"
+fi
+unset _actual_manifest

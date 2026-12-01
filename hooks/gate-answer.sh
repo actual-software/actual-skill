@@ -20,7 +20,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
@@ -45,8 +45,8 @@ case "$payload" in
 esac
 
 dir=$(rules_dir)
-rules_present "$dir" && have_actual || exit 0
-have_codex_hook || exit 0
+rules_present "$dir" || exit 0
+cli_block_message "$dir" >/dev/null && exit 0
 
 repo_root=$(resolve_repo_root)
 cd "$repo_root" 2>/dev/null || true

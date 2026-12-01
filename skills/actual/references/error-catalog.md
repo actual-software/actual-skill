@@ -239,7 +239,7 @@ actual adr-bot --runner anthropic-api
 
 ### NotLoggedIn
 
-**Cause**: No valid Actual AI platform session — you have not run `actual login`, the stored credentials were cleared, or a token refresh failed. Raised by `actual whoami` and `actual advisor`. **Distinct from the runner-auth errors above** (`ClaudeNotAuthenticated` / `CodexNotAuthenticated` / `CursorNotAuthenticated`), which concern the coding-agent that `adr-bot` drives — not the platform.
+**Cause**: No valid Actual AI platform session — you have not run `actual login`, the stored credentials were cleared, or a token refresh failed. Raised by `actual advisor`, and by `actual whoami --check` when the auth server no longer accepts the sign-in. Signed out, `actual whoami` (with or without `--check`) reports "Not signed in to Actual AI" and exits 2. **Distinct from the runner-auth errors above** (`ClaudeNotAuthenticated` / `CodexNotAuthenticated` / `CursorNotAuthenticated`), which concern the coding-agent that `adr-bot` drives — not the platform.
 
 **Display**: "Not signed in to Actual AI"
 
@@ -247,7 +247,7 @@ actual adr-bot --runner anthropic-api
 
 **Diagnosis**:
 ```bash
-actual whoami   # no network; non-zero exit / "Not signed in" when logged out
+actual whoami   # no network; exit 2 and "Not signed in to Actual AI" when signed out
 ```
 
 **Fix**:

@@ -51,11 +51,6 @@ export const OVERRIDE_COMMAND = '/actual:override';
 // form, so no CLI release depends on the plugin's name.
 export const CLI_OVERRIDE_COMMAND = '/override';
 
-// The names the CLI prints in its replies: the bare form from the release after
-// 0.18.0, and the plugin's old name up to 0.18.0. The old name goes in the
-// change that raises GATES_MIN_CLI_VERSION to the later release.
-const CLI_NAMES = [CLI_OVERRIDE_COMMAND, '/actual-cli:override'];
-
 // The spans of check-override's replies that name the command, with `%` for
 // it. Only these are rewritten: a reply also quotes rule keys and what the user
 // typed, and a path such as hooks/override-dialog.js holds `/override`.
@@ -104,7 +99,7 @@ const REASONS = [
 
 export const REASON_QUESTION = {
   question:
-    'If the block is right and you\'re going ahead anyway, choose Other and type "accepted"; anything else typed there may be sent to your organization\'s admins (actual 0.14.0 or later), with anything that looks like a secret removed, so don\'t type one. Otherwise, why override?',
+    'If the block is right and you\'re going ahead anyway, choose Other and type "accepted"; anything else typed there may be sent to your organization\'s admins with anything that looks like a secret removed, so don\'t type one. Otherwise, why override?',
   header: 'Why override',
   options: REASONS.map(([label]) => label),
 };
@@ -138,6 +133,7 @@ export function blockingCall(ctx, gate) {
       cwd: ctx.repoRoot ?? ctx.cwd,
       stdin: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: ctx.sessionId }),
       timeoutMs: 10000,
+      env: ctx.env,
     },
   };
 }
@@ -228,21 +224,20 @@ export function cliPrompt(text) {
 }
 
 /**
- * A check-override reply with each name the CLI prints for the command shown
+ * A check-override reply with the name the CLI prints for the command shown
  * as the user types it, inside the CLI's own sentences only (NAMED_IN).
  */
 export function showCommand(text) {
   if (typeof text !== 'string') return text;
   let out = text;
-  for (const name of CLI_NAMES) {
-    for (const span of NAMED_IN) out = out.split(span.replaceAll('%', name)).join(span.replaceAll('%', OVERRIDE_COMMAND));
-  }
+  for (const span of NAMED_IN) out = out.split(span.replaceAll('%', CLI_OVERRIDE_COMMAND)).join(span.replaceAll('%', OVERRIDE_COMMAND));
   return out;
 }
 
 /**
  * The `check-override --claude-hook` call for `ctx` ({ sessionId, cwd,
- * repoRoot, rulesDir }): its argv and spawn options. `via` is 'dialog' or
+ * repoRoot, rulesDir, env }): its argv and spawn options. `env` is what the
+ * spawn adds to the environment (the plugin's version). `via` is 'dialog' or
  * 'prompt'; a typed prompt passes no `--via` or `--gate`, so a CLI from before
  * those flags still records it. A dialog passes the denying `gate`, which
  * scopes `all` to the rules it listed.
@@ -257,6 +252,7 @@ export function overrideCall(ctx, prompt, via, gate) {
       cwd: ctx.repoRoot ?? ctx.cwd,
       stdin: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: ctx.sessionId, prompt }),
       timeoutMs: 10000,
+      env: ctx.env,
     },
   };
 }

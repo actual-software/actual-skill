@@ -24,14 +24,17 @@
 # governing decisions, and keeps what it has already briefed this session. It
 # never parses JSON (see hooks/lib/bootstrap.sh for why).
 #
-# Advisory by construction, and silent by default: no committed rules, no CLI, an
-# old CLI (preflight already prompts once per session), an ungoverned file, a
-# crash -- all exit 0 with no output. The only thing ever forwarded is a
+# Advisory by construction, and silent by default: no committed rules, an
+# ungoverned file, a crash -- all exit 0 with no output. The one exception is
+# an edit (PreToolUse) in a repository with rules whose CLI this plugin cannot
+# run on: missing, unable to run, too old (cli_block_message), or refusing this
+# plugin's version (exit VERSION_BLOCK_EXIT). That edit is denied with a message
+# saying what to fix, as the gates block; after a read the hook stays silent. The only thing ever forwarded is a
 # hookSpecificOutput.additionalContext reply for the event this hook was called
 # for; any other shape, above all one carrying a permissionDecision, is dropped.
 #
 # Codex (ACTUAL_HOOK_HOST=codex) has no Read tool and no mod. Its registrations
-# in hooks/codex-hooks.json are PostToolUse on Bash, where the CLI briefs the
+# in hooks/codex-user-hooks.json are PostToolUse on Bash, where the CLI briefs the
 # files a read-only shell command names (`cat`, `sed -n`, `rg` ...), and
 # PreToolUse on Edit|Write, the aliases Codex matches apply_patch by, where it
 # briefs the files the patch adds or updates. The reply shape is the same, with
@@ -44,7 +47,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
@@ -98,11 +101,13 @@ esac
 # value is compared, not just tested: a `claude` started from inside a session
 # inherits the variable under a session id of its own. The id is the first
 # top-level session_id, and a content-spelled one cannot match: inside a
-# string its quotes are escaped.
+# string its quotes are escaped. The mod has no way to deny an edit, so this
+# hook still does that when the CLI cannot govern (below), and briefs nothing.
+mod_briefs=0
 if [ "$event" = PreToolUse ] && [ -n "${ACTUAL_SKILL_MOD_SESSION:-}" ] && ! is_codex_host; then
   sid_re='"session_id": ?"([^"\\]+)"'
   if [[ $payload =~ $sid_re ]] && [ "${BASH_REMATCH[1]}" = "$ACTUAL_SKILL_MOD_SESSION" ]; then
-    exit 0
+    mod_briefs=1
   fi
 fi
 
@@ -118,7 +123,7 @@ fi
 # and each brief it forwarded would land in the judge's own context as
 # additionalContext. A conformance judge must weigh the rules it was given,
 # not rules a hook injected into it mid-prompt.
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ] \
+if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || { [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ] && [ "$event" = PostToolUse ]; } \
    || inside_actual_subprocess; then
   exit 0
 fi
@@ -135,20 +140,19 @@ fi
 repo_root=${ADR_REFRESH_REPO_ROOT:-$(resolve_repo_root)}
 dir=$(rules_dir "$repo_root")
 
-if ! rules_present "$dir" || ! have_actual; then
+if ! rules_present "$dir"; then
   exit 0
 fi
 
-# ADR header v2 rule files this CLI cannot read: a brief built from them would be
-# wrong, and a notice here would repeat on every Read. Silent, like an old CLI
-# without `rules brief`; preflight told the agent once and the gates say it again.
-if adr_v2_unsupported "$dir"; then
+# The version is cached, so this spawns nothing after the first call.
+if block=$(cli_block_message "$dir"); then
+  [ "$event" = PreToolUse ] && emit_version_block PreToolUse "$block"
   exit 0
 fi
 
-# Codex: a CLI without --codex-hook would reject it on every shell call. The
-# probe's answer is cached, so this spawns nothing after the first call.
-if is_codex_host && ! have_codex_hook; then
+# The mod briefs this edit; ACTUAL_RULES_BRIEF=off turns the brief off but not
+# the block above.
+if [ "$mod_briefs" = 1 ] || [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ]; then
   exit 0
 fi
 
@@ -202,8 +206,13 @@ if [ -n "${ACTUAL_HOOK_DEBUG:-}" ]; then
   printf 'actual-rules-brief: cli-stdout: %s\n' "$reply" >&2
 fi
 
-# Any failure -- including an old CLI's unknown subcommand -- is silence, but for
-# telemetry debug mode's line when the run recorded an event.
+if [ "$status" -eq "$VERSION_BLOCK_EXIT" ] && [ "$event" = PreToolUse ]; then
+  emit_version_block PreToolUse "$(version_refusal "$stderr_file")"
+  exit 0
+fi
+
+# Any other failure is silence, but for telemetry debug mode's line when the
+# run recorded an event.
 if [ "$status" -ne 0 ]; then
   emit_with_telemetry_debug "" stop
   exit 0

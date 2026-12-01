@@ -1,44 +1,41 @@
 #!/usr/bin/env bash
 # preflight.sh - SessionStart hook: CLI bootstrap preflight.
 #
-# Surfaces install/upgrade guidance once, early in the session, instead of at the
-# plan or Stop boundary where it would add latency and noise. Read-only and
-# advisory: it adds session context and nothing else, and never installs or
-# upgrades anything itself. The ExitPlanMode and Stop gates classify an old CLI
-# from their own real plan-check/impl-check exit, so neither spawns actual a
-# second time just to re-probe. The ADR header v2 probe is the one exception: its
-# answer is cached per binary (have_adr_v2), preflight refreshes it each session,
-# and the other hooks only read it, probing just on a miss.
+# When a session starts, in any repository, the CLI first brings itself and
+# this plugin up to date (`actual update --auto --agent <host> --budget 20`),
+# so the session runs on the latest of both. The CLI does nothing when it is
+# current, offline, under CI, root, or inside one of its own subprocesses, and
+# returns within its budget either way; the watchdog below stops one that
+# does not (UPDATE_CALL_TIMEOUT), inside the hook's 30-second timeout. A CLI without the subcommand
+# exits at once. Under Codex the plugin's hooks are user-level entries the CLI
+# writes from hooks/codex-user-hooks.json, pointed at its own copy of the
+# plugin, so an update never asks the user to trust them again.
 #
-# In a repository with neither rules nor decision files under docs/adr/ its one
-# CLI call is the ADR refresh step, and it passes on only what that step
-# reports: the first session in a checkout no decision governs hears the CLI
-# recommend the adr-bootstrap skill once (lib/bootstrap.sh, adr_refresh_news).
-# A repository whose docs/adr/ holds decisions and whose .actual/rules/ holds
-# none gets an offer at a pause, since no check reads them
-# (docs_adr_without_rules_notice). With rules, the version check is one
-# `actual --version` compared with
-# MIN_CLI_VERSION (lib/bootstrap.sh), which catches skew whether or not a release
-# added a subcommand, and each CLI call is bounded by CLI_CALL_TIMEOUT. Below
-# GATES_MIN_CLI_VERSION some check is not running in full, so the upgrade offer
-# interrupts the task when the session starts and comes back at a pause after
-# that. A CLI whose `--version` fails runs no check at all, so it gets an
-# interrupt of its own, offering a reinstall.
+# The CLI's ADR refresh runs next, as in every hook but session-end.sh
+# (lib/bootstrap.sh, adr_refresh_step), and this hook hands the agent its news,
+# any news the other hooks kept, and the problems a person can act on. Past
+# that it is silent in a repository without rules, apart from one offer at a
+# pause where docs/adr/ holds decisions that no rule file carries yet
+# (docs_adr_without_rules_notice).
 #
-# Registered for startup, resume, clear, compact, and fork so the reminder is
-# restored after compaction.
+# With rules, two things, neither of which waits on the network:
+#   - A CLI that is missing, cannot run, or is older than this plugin needs
+#     (cli_block_message) is shown to the user, who cannot work here until it
+#     is fixed: turn-start.sh blocks the first prompt with the same message.
+#   - Otherwise, the agent is told governance is active.
 #
-# Codex (ACTUAL_HOOK_HOST=codex) gets the same ladder with one more rung: every
-# Codex hook needs the CLI's codex-hook capability, so a CLI without it is
-# offered the upgrade the way one below GATES_MIN_CLI_VERSION is, and the
-# Claude Code version minimums, which every such CLI meets, are not asked.
-# After a compact or clear it also resets the CLI's record of what this session
-# was briefed (`rules brief --codex-session-start`), which Claude Code's mod
-# does there: the model has lost that text, so the next read should brief again.
+# Registered for startup, resume, clear, compact, and fork so the message is
+# restored after compaction. Each one re-reads the installed version (refresh),
+# so an upgrade is seen at the next session event.
+#
+# Codex (ACTUAL_HOOK_HOST=codex): after a compact or clear it also resets the
+# CLI's record of what this session was briefed (`rules brief
+# --codex-session-start`), which Claude Code's mod does there: the model has
+# lost that text, so the next read should brief again.
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
@@ -51,18 +48,23 @@ if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
   exit 0
 fi
 
-# The CLI's ADR refresh runs first, as in every hook but session-end.sh, so the
-# count below takes in any rule file it just wrote. `recheck` asks a CLI again
-# that the cache says has no refresh, once a session, as the probes below do.
-# Its news, any the turn's other hooks kept, and the problems it reported go to
-# the agent with whatever this hook says.
+# Before the refresh and the version check below, so both see the updated CLI.
+if have_actual && is_session_startup "$envelope"; then
+  host=claude
+  is_codex_host && host=codex
+  run_actual_within "$UPDATE_CALL_TIMEOUT" /dev/null update --auto --agent "$host" --budget 20 >/dev/null
+fi
+
+# The refresh runs before the count, so the count below takes in any rule file it just
+# wrote. `recheck` asks a CLI again that the cache says has no refresh, once a
+# session, as the version is read afresh below.
 adr_refresh_step turn recheck
-news=$(adr_refresh_news problems)
 
 dir=$(rules_dir)
 count=$(rules_count "$dir")
 
 if [ "$count" -eq 0 ]; then
+  news=$(adr_refresh_news problems)
   notice=""
   if [ -n "$ADR_REFRESH_ROOT" ]; then
     files=$(docs_adr_decision_files "$ADR_REFRESH_ROOT")
@@ -78,47 +80,11 @@ if [ "$count" -eq 0 ]; then
   exit 0
 fi
 
-if ! have_actual; then
-  emit_sessionstart_context "$(install_message)" "$news"
-  exit 0
-fi
-
-installed=$(cli_version)
-if [ $? -eq 2 ]; then
-  emit_sessionstart_context "$(reinstall_interrupt)" "$news"
-  exit 0
-fi
-
-offer=""
-if is_codex_host; then
-  if ! have_codex_hook refresh; then
-    if is_session_startup "$envelope"; then
-      emit_sessionstart_context "$(codex_min_version_interrupt "$installed")" "$news"
-    else
-      emit_sessionstart_context "$(codex_min_version_reminder "$installed")" "$news"
-    fi
-    exit 0
-  fi
-# A version cli_version cannot read is not an old CLI, so it prompts nothing.
-elif [ -n "$installed" ] && version_older_than "$installed" "$MIN_CLI_VERSION"; then
-  if version_older_than "$installed" "$GATES_MIN_CLI_VERSION"; then
-    if is_session_startup "$envelope"; then
-      emit_sessionstart_context "$(min_version_interrupt "$installed")" "$news"
-    else
-      emit_sessionstart_context "$(min_version_reminder "$installed")" "$news"
-    fi
-    exit 0
-  fi
-  offer=$(min_version_offer "$installed")
-fi
-
-# Rule files with an ADR header v2 that this CLI cannot read: the gates would
-# judge them from the wrong scope without saying so, so this is as blocking as
-# the three above, and they stand down on the same condition. Checked after
-# them because an older CLI is missing plan-check or impl-check as well, and
-# that guidance comes first. v1 repositories and CLIs that read v2 pass through.
-if adr_v2_unsupported "$dir" refresh; then
-  emit_sessionstart_context "$(adr_v2_upgrade_message)" "$news"
+# The block is shown to the user, and the refresh's news waits on disk for the
+# next hook that can hand it to the agent.
+if block=$(cli_block_message "$dir" refresh); then
+  adr_refresh_keep_news
+  emit_version_block SessionStart "$block"
   exit 0
 fi
 
@@ -137,9 +103,4 @@ if is_codex_host; then
 else
   msg="Actual plan- and implementation-stage governance is active: ${count} rule file(s) in ${dir} will be checked against your implementation plan when you exit plan mode, and against your accumulated diff at the end of each turn. Set ACTUAL_PLAN_GATE=off to disable."
 fi
-if [ -n "$offer" ]; then
-  msg="${msg}
-
-${offer}"
-fi
-emit_sessionstart_context "$msg" "$news"
+emit_sessionstart_context "$msg" "$(adr_refresh_news problems)"

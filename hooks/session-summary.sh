@@ -9,7 +9,7 @@
 # shown, and records it as shown, so a turn that briefed nothing new says
 # nothing.
 #
-# Registered in hooks/codex-hooks.json only. Under Claude Code the mod owns the
+# Registered in hooks/codex-user-hooks.json only. Under Claude Code the mod owns the
 # line, so this exits at once there.
 #
 # Silent on every failure: no rules, no CLI, an old CLI, a crash, or any reply
@@ -19,7 +19,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
@@ -41,10 +41,8 @@ fi
 
 repo_root=$(resolve_repo_root)
 dir=$(rules_dir "$repo_root")
-if ! rules_present "$dir" || ! have_actual; then
-  exit 0
-fi
-if adr_v2_unsupported "$dir" || ! have_codex_hook; then
+# impl-gate.sh, on the same Stop, already says what to fix.
+if ! rules_present "$dir" || cli_block_message "$dir" >/dev/null; then
   exit 0
 fi
 

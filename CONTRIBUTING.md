@@ -6,7 +6,7 @@ The plugin ships to two agents, Claude Code and Codex, and each updates an insta
 
 The hook scripts are shared, so the two manifests carry one version, and a pull request raises both together; the hook harness fails when they differ. A pull request that changes anything under these paths raises it, in the same pull request:
 
-- `hooks/`, including `hooks/lib/`, `hooks/hooks.json`, `hooks/codex-hooks.json` and the mod, `hooks/register.js`
+- `hooks/`, including `hooks/lib/`, `hooks/hooks.json`, `hooks/codex-hooks.json` (which stays empty), `hooks/codex-user-hooks.json` and the mod, `hooks/register.js`
 - `skills/`
 - `commands/`
 - `.claude-plugin/`
@@ -19,9 +19,12 @@ Everything else can merge without a bump, because none of it changes what runs i
 
 A pull request that raises the version needs an approving review from a teammate, because [`.github/CODEOWNERS`](.github/CODEOWNERS) owns `.claude-plugin/` and `.codex-plugin/`. It owns `.github/workflows/` too, since a workflow on `main` can use the app key that tags releases, so a pull request that changes a workflow needs one as well. Any other pull request can merge without one.
 
-### Every Codex release asks users to trust the hooks again
+### Keep the Codex hook entries stable
 
-Codex runs a plugin's hooks only once the user has trusted them in `/hooks`, and the trust it records covers the plugin's whole content. After an update every hook shows as modified and stays off until the user reviews it again, whatever the release changed. So a release costs Codex users a review: group small changes into one release rather than shipping each on its own, and say in the release notes when hooks changed.
+Codex loads no hooks from the plugin. The CLI copies each release to `~/.actualai/actual/codex-plugin/<version>/`, points `codex-plugin/current` at it, and writes the entries in [`hooks/codex-user-hooks.json`](hooks/codex-user-hooks.json) into the user's `~/.codex/hooks.json`, with `${ACTUAL_CODEX_PLUGIN}` replaced by the path of `current`. Codex trusts each of those entries by its command, timeout, matcher and position, not by the scripts behind it. So a release that changes only the scripts never asks users to trust the hooks again, and one that adds, removes or reorders an entry, or changes its command, matcher or timeout, does. Change those only when the behavior needs it, and say so in the changelog. Two rules hold even then:
+
+- Keep the number of groups each event lists. The CLI rewrites its groups where they stand, so a template with fewer groups for an event moves the user's later groups, which Codex then asks them to trust again.
+- Keep every hook script that a released template names, at the same path. A thread that is already running keeps calling the old commands through `current` after the CLI swaps in a new version.
 
 ### Choosing the number
 
