@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Installing the plugin is now one clear path for you and your agent. The README's Getting started says the plugin does nothing without the actual CLI, so installing the plugin includes installing it, and ends with running `/actual:adr-bootstrap` in each repository. It says every setting works as it is, so the installer's options form or "not yet set" note needs nothing from you, and it moves signing in, Claude Code's auto-update and adding one decision by hand under Optional. When you ask your agent to install the plugin or the CLI, the `actual` skill installs the CLI as part of it, with npm or Homebrew.
+- In Claude Code, in a repository without rules, the first prompt of each session tells the agent when the actual CLI is missing, which used to go unsaid while the plugin did nothing. If you asked it to install or set up Actual, it installs the CLI as part of that; otherwise it mentions it once and offers. See [Install the plugin](https://docs.actual.ai/install-plugin)
+
 ## [3.5.1] - 2026-12-02
 
 ### Fixed

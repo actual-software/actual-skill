@@ -56,15 +56,44 @@ fi
 # beside it, so the news waits on disk for the next prompt.
 adr_refresh_step turn recheck
 
+# In a repository without rules nothing blocks, so a missing CLI would go
+# unnoticed: the plugin installed and doing nothing. Claude Code's first prompt
+# of each session, including the one after `/plugin install` in the same
+# session, tells the agent so, once. Under Codex the CLI is what writes these
+# hooks, so there is nothing to say.
+# The commands match install_advice (lib/bootstrap.sh), npm first.
+NO_CLI_NOTICE='The Actual.AI Plugin is installed, but the actual CLI it runs is not on the PATH its hooks see, so the plugin checks nothing and briefs no rules. Run actual --version in your shell first: if it answers, the CLI is installed, so say nothing about this. If it does not, and the user asked you to install or set up Actual or this plugin, the CLI is part of that install, so install it now: npm install -g @actualai/actual, or brew install actual-software/actual/actual where they use Homebrew. It is a tool for the machine, not a dependency of this repository. Then check it with actual --version, and name /actual:adr-bootstrap as the next step for this repository without describing it: once the CLI runs, the plugin offers that skill itself on a later prompt, in its own words, and that offer is this same one, so pass it on rather than offering it twice. Every plugin option works unset, so the user needs to configure nothing. Otherwise, mention once, at the end of your next reply, that the CLI is missing and offer to install it.'
+
+# True when this prompt should carry NO_CLI_NOTICE: Claude Code, no CLI on
+# PATH (and none being replaced by an upgrade), and not yet said in this
+# session ($1 is the envelope). Records that it is said.
+no_cli_notice_due() {
+  local sid marker
+  is_codex_host && return 1
+  have_actual && return 1
+  cli_upgrade_in_progress && return 1
+  sid=$(extract_json_string_field "$1" session_id) || sid=""
+  [ -n "$sid" ] || return 0
+  marker=$(cache_path no-cli-notice "$sid") || return 0
+  [ -f "$marker" ] && return 1
+  # One marker per session: the ones older than a day go as a new one is written.
+  find "${marker%/*}" -maxdepth 1 -name 'no-cli-notice-*' -mtime +1 -delete 2>/dev/null
+  store_cli_verdict "$marker" said
+  return 0
+}
+
+# $1, when given, is context (JSON-string-escaped) to hand over ahead of the news.
 finish() {
-  local news
+  local news ctx="${1:-}"
   news=$(adr_refresh_news)
-  [ -n "$news" ] && emit_prompt_context_raw "$news"
+  ctx="${ctx}${ctx:+${news:+\\n\\n}}${news}"
+  [ -n "$ctx" ] && emit_prompt_context_raw "$ctx"
   exit 0
 }
 
 dir=$(rules_dir)
 if ! rules_present "$dir"; then
+  no_cli_notice_due "$payload" && finish "$(json_escape "$NO_CLI_NOTICE")"
   finish
 fi
 

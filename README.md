@@ -36,13 +36,13 @@ Documentation for the Actual.AI Plugin and the Actual CLI can be found at [docs.
 
 ### 1. Install the actual CLI
 
-The CLI runs the checks. The plugin needs version 0.19.1 or later.
+The CLI runs the checks, and the plugin does nothing without it, so installing the plugin includes installing the CLI. The plugin needs version 0.19.1 or later.
 
 ```bash
 npm install -g @actualai/actual@latest
 ```
 
-[Homebrew and other install options](https://docs.actual.ai/install-cli).
+Or `brew install actual-software/actual/actual`. Either install keeps the CLI and the plugin up to date on their own, and it's for your machine, not a dependency of any repository. [Other install options](https://docs.actual.ai/install-cli).
 
 ### 2. Install the plugin in your agent
 
@@ -56,7 +56,9 @@ Run each command on its own, as a message in a Claude Code session:
 /reload-plugins
 ```
 
-The CLI keeps itself and the plugin up to date as each session starts. To have Claude Code update the plugin as well, run `/plugin`, open the **Marketplaces** tab, select `actual-ai` and choose **Turn on auto-update** (**Enable auto-update** in older versions of Claude Code). [Updates in Claude Code](https://docs.actual.ai/install-plugin#updates-in-claude-code).
+There's nothing to configure: every setting works as it is. If the installer says options are "not yet set" or shows a form of them, leave them as they are.
+
+The CLI keeps itself and the plugin up to date as each session starts. Optionally, to have Claude Code update the plugin as well, run `/plugin`, open the **Marketplaces** tab, select `actual-ai` and choose **Turn on auto-update** (**Enable auto-update** in older versions of Claude Code). [Updates in Claude Code](https://docs.actual.ai/install-plugin#updates-in-claude-code).
 
 #### Codex
 
@@ -76,21 +78,20 @@ The plugin isn't in Codex's public plugin directory, which doesn't list plugins 
 
 `npx skills add actual-software/actual-plugin` installs the three skills alone, in Cursor, OpenCode or another agent. They run the CLI and write ADRs with you, without the checks, briefing or overrides, which need the plugin's hooks. [The skill on its own](https://docs.actual.ai/install-plugin#the-skill-on-its-own).
 
-### 3. Add your team's architecture decisions
+### 3. Set up your decisions
 
-Optionally, run `actual login` to sign in to Actual AI first. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`.
+In each repository, run `/actual:adr-bootstrap` in Claude Code, or ask your agent to "set up this repository's ADRs". It converts the ADRs the repository already has, then asks whether to draft ADRs for what they don't cover, and creates the ones you pick with their rule files under `.actual/rules/`, which the checks read.
 
-Signed out, `actual adr create` (`new` is its alias) writes each decision into `docs/adr/` as accepted, along with the rule file under `.actual/rules/` that the checks read:
+Optional:
 
-```bash
-actual adr create "Use Postgres for storage" --policy "MUST: Services store relational data in Postgres."
-```
+- Run `actual login` to sign in to Actual AI. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`.
+- To add one decision later, run `actual adr create` (`new` is its alias), or `/actual:adr-draft <a decision>` to draft it with your agent:
 
-Signed in, the same command saves the decision to Actual AI and writes an accepted one's rule file under `.actual/rules/`. The sync pull request [app.actual.ai](https://app.actual.ai) opens also writes both files for each accepted decision.
+  ```bash
+  actual adr create "Use Postgres for storage" --policy "MUST: Services store relational data in Postgres."
+  ```
 
-You can have your agent draft decisions with you too. Ask it to "draft an ADR for how we call the payment provider" or to "propose the foundation ADRs for this repository"; in Claude Code, `/actual:adr-draft <a decision>` and `/actual:adr-bootstrap` do the same. `actual rules ls` lists the rule files the checks read and marks a draft as not enforced.
-
-ADRs already in `docs/adr/`, written by hand or by an agent, aren't checked until they have a rule file. `actual adr discover` lists them, and `actual adr normalize --all` converts them, and turns anything it can't tell from the file into a question. Both run signed out, on a CLI whose `actual adr --help` lists them.
+  Signed out, it writes the decision into `docs/adr/` as accepted, along with its rule file under `.actual/rules/`. Signed in, it saves the decision to Actual AI and writes an accepted one's rule file; the sync pull request [app.actual.ai](https://app.actual.ai) opens also writes both files. `actual rules ls` lists the rule files the checks read and marks a draft as not enforced.
 
 From then on, every plan and every turn in that repository is checked against those decisions.
 
