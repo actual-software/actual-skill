@@ -831,7 +831,7 @@ docs_adr_decision_files() {
 cli_block_message() {
   local dir="$1" cur status need="$MIN_CLI_VERSION"
   if ! have_actual; then
-    printf "Actual needs the actual CLI, and none is on this session's PATH. %s, or add the folder that holds it to the PATH your agent starts with." "$(install_advice)"
+    printf "Actual needs the actual CLI, and none is on this session's PATH. %s, or add the folder that holds it to the PATH your agent starts with. %s" "$(install_advice)" "$OFF_SWITCH_ADVICE"
     return 0
   fi
   cur=$(installed_cli_version "${2:-}")
@@ -839,7 +839,7 @@ cli_block_message() {
   # `actual --version` failed: installed, but broken (npm's launcher without its
   # platform package, say), which `brew install` would leave as it is.
   if [ "$status" -eq 2 ]; then
-    printf '%s' 'The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.'
+    printf '%s %s' 'The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.' "$OFF_SWITCH_ADVICE"
     return 0
   fi
   [ "$status" -eq 0 ] || return 1
@@ -852,9 +852,13 @@ cli_block_message() {
     need=$ADR_V2_MIN_CLI
   fi
   version_older_than "$cur" "$need" || return 1
-  printf 'This Actual plugin needs actual %s or newer (you have %s). %s, then try again.' \
-    "$need" "$cur" "$(upgrade_advice "$cur")"
+  printf 'This Actual plugin needs actual %s or newer (you have %s). %s, then try again. %s' \
+    "$need" "$cur" "$(upgrade_advice "$cur")" "$OFF_SWITCH_ADVICE"
 }
+
+# The way out each block names, for a person who wants to work here without
+# Actual until the CLI is fixed.
+OFF_SWITCH_ADVICE='To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
 
 # How to install the CLI, as a sentence without its full stop.
 install_advice() {

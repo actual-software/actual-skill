@@ -718,6 +718,7 @@ Reads, the session line and `SessionEnd` stay silent. The messages:
 - Missing: `Actual needs the actual CLI, and none is on this session's PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.`
 - On `PATH` but `actual --version` fails: `The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.`
 - Too old: `This Actual plugin needs actual <min> or newer (you have <installed>). Run "actual self-update", then try again.` A CLI older than 0.12.0 (`SELF_UPDATE_MIN_CLI`) has no `self-update`, so it is told `Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"` instead.
+- Each of those three ends with `To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.` (`OFF_SWITCH_ADVICE`).
 - From actual 0.19.0 the CLI makes the same call from its side: every hook call carries
   `ACTUAL_PLUGIN_VERSION`, read from the host's manifest (`.claude-plugin/plugin.json`,
   or `.codex-plugin/plugin.json` under Codex), and a CLI that no longer supports itself

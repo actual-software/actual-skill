@@ -171,8 +171,8 @@ echo "=== version gate: fail closed in a repository with rules ==="
 # version refusal from the CLI itself (exit 78, actual-cli 0.19.0). Each event
 # blocks in its own shape; reads and the Codex Stop helpers stay silent.
 
-GATE_MISSING='Actual needs the actual CLI, and none is on this session'\''s PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.'
-GATE_BROKEN='The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.'
+GATE_MISSING='Actual needs the actual CLI, and none is on this session'\''s PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
+GATE_BROKEN='The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
 GATE_PLUGIN_VERSION=$(jq -r .version "${HOOKS_DIR}/../.claude-plugin/plugin.json")
 
 # gate_run HOST SCRIPT FIXTURE REPO [VAR=value ...]. NO_CLI=1 leaves `actual`
@@ -245,7 +245,7 @@ gate_expect() {
 # (a refusal is the CLI's own line, which names the plugin's version).
 GATE_CASES="missing|NO_CLI=1|${GATE_MISSING}|${GATE_MISSING}
 cannot run|ACTUAL_TEST_MODE=cannot-run|${GATE_BROKEN}|${GATE_BROKEN}
-too old|ACTUAL_TEST_VERSION=0.7.9|This Actual plugin needs actual 0.8.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again.|This Actual plugin needs actual 0.15.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again.
+too old|ACTUAL_TEST_VERSION=0.7.9|This Actual plugin needs actual 0.8.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.|This Actual plugin needs actual 0.15.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.
 CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.17.0|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.
 CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code."
 
@@ -328,7 +328,7 @@ done <<<"$GATE_CONTROLS"
 # also the first release with `actual self-update`, so it is told to run that;
 # an older one (0.8.5 and 0.7.9 above) gets the two channels' commands.
 st=$(gate_run codex turn-start.sh codex-userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_VERSION=0.12.0)
-want=$(gate_expect 'This Actual plugin needs actual 0.15.0 or newer (you have 0.12.0). Run "actual self-update", then try again.' UserPromptSubmit)
+want=$(gate_expect 'This Actual plugin needs actual 0.15.0 or newer (you have 0.12.0). Run "actual self-update", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.' UserPromptSubmit)
 [ "$(gate_shape)" = "$want" ] && pass "0.12.0 blocks a Codex prompt with the 0.15.0 floor" \
   || fail "0.12.0 must block a Codex prompt" "got=[$(gate_shape)]"
 
@@ -342,7 +342,7 @@ for pair in "plan-gate.sh pretooluse-plan-file.json PreToolUse" "impl-gate.sh st
             "turn-start.sh userpromptsubmit-turn.json UserPromptSubmit"; do
   read -r script fixture event <<<"$pair"
   st=$(gate_run claude "$script" "$fixture" "$V2_GATE_REPO" ACTUAL_TEST_VERSION=0.8.5)
-  want=$(gate_expect 'This Actual plugin needs actual 0.9.0 or newer (you have 0.8.5). Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again.' "$event")
+  want=$(gate_expect 'This Actual plugin needs actual 0.9.0 or newer (you have 0.8.5). Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.' "$event")
   [ "$(gate_shape)" = "$want" ] && pass "v2 rule files on 0.8.5: ${script} blocks with the 0.9.0 floor" \
     || fail "v2 rule files on 0.8.5: ${script}" "want=[$want] got=[$(gate_shape)]"
   st=$(gate_run claude "$script" "$fixture" "$V2_GATE_REPO" ACTUAL_TEST_VERSION=0.9.0)
