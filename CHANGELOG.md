@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `/actual:adr-bootstrap sessions` (`$adr-bootstrap sessions` in Codex) proposes up to five ADRs from the decisions made in this checkout's Claude Code and Codex sessions of the last seven days, leaving out any an existing ADR covers. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions) and [The adr-bootstrap skill](https://docs.actual.ai/plugin/skills/adr-bootstrap)
 
+## [2.1.1] - 2026-12-01
+
+### Fixed
+- In a repository with hundreds of ADRs that aren't normalized, the prompt hook no longer times out on every prompt: it reads the refresh's report in linear time, 1.2 s instead of 13 s for a report of about 200 KB. A report a hook claimed and then was killed before reading is handed on at the next prompt instead of being left behind. See [Hooks](https://docs.actual.ai/plugin/hooks#the-rule-file-refresh)
+
 ## [2.1.0] - 2026-12-01
 
 ### Changed
