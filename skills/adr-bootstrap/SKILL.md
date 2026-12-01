@@ -64,8 +64,11 @@ The two narrower windows read no past sessions. Steps 1 and 2 cover the reposito
 ```bash
 actual whoami                    # exit 0: signed in; exit 2: not signed in
 actual adr list --json --limit 200
+actual adr list --limit 1 >/dev/null   # signed in: stderr names a missing connected repository
 ls docs/adr/ .actual/rules/ 2>/dev/null
 ```
+
+Signed in, read that third command's standard error before you draft, as adr-draft's "Read the decisions the repository has" describes. When it says `Listing the whole organization:` for any reason but a remote that matches several connected repositories, this checkout has no connected repository, so treat the run as signed out from here: read the files under `docs/adr/` instead of `list`, which read the whole organization, ask no status, and adr-draft creates each pick in `docs/adr/`. For a remote that matches several, ask which connected repository to use before drafting.
 
 Signed out, `list` reads the decision files under `docs/adr/` that carry an ADR header and leaves the rest out. Signed in, it reads this repository's decisions in Actual AI; page on with `--offset` and the `next_offset` it returns. Read every file under `docs/adr/`, headed or not, and open the related decisions with `actual adr show <id> --json`. Don't propose a decision that `list` shows.
 
@@ -73,9 +76,9 @@ A file under `docs/adr/` with no ADR header, or one `actual adr discover` lists 
 
 A review file an earlier run left in `docs/adr/drafts/` (it has the line `<!-- adr-bootstrap review -->`, as "Review in a file" writes it) is a review that wasn't finished. It and the draft files it lists are this skill's, not intents, so don't count or draft them. Before step 1, ask once whether to finish that review now, going on from step 4 of "Review in a file", or remove it with the files it lists, then go on to step 1. When the person would rather leave it for later, leave those files alone.
 
-Signed in, a file under `docs/adr/`, outside `docs/adr/drafts/`, with an ADR header that `list` doesn't show is a decision Actual AI doesn't have yet, such as one a signed-out `create` wrote. Don't propose it again. Sending such files is `actual adr create --all`, which sends the person's `docs/adr/` files to Actual AI, so never run it on your own: the report asks about them.
+Signed in with a connected repository, a file under `docs/adr/`, outside `docs/adr/drafts/`, with an ADR header that `list` doesn't show is a decision Actual AI doesn't have yet, such as one a signed-out `create` wrote. Don't propose it again. Sending such files is `actual adr create --all`, which sends the person's `docs/adr/` files to Actual AI, so never run it on your own: the report asks about them.
 
-Keep the answer `actual whoami` gave: it decides where each pick is created.
+Keep the answer `actual whoami` gave and that connected-repository check's: together they decide where each pick is created.
 
 ## Step 1: convert what the CLI reads on its own
 
@@ -230,7 +233,7 @@ For 100 drafts or more, or whenever the person would rather choose in their edit
 
 Only the review file and the files it lists are yours to clean up. Nothing else under `docs/adr/drafts/` is, even a file whose name matches a draft's.
 
-### Status, signed in only
+### Status, signed in with a connected repository only
 
 Ask once, in the same call as the first question: Accepted (recommended), the decision is settled as written and governs once it's saved; or Draft, it's still open and governs once someone publishes it. One answer covers every ADR created, and the person can set them one by one under Other. For a large set they'd rather review in Actual AI than in the terminal, Accept all as drafts saves every one there, and they review and publish them on the web app's decisions page.
 
@@ -238,7 +241,7 @@ Signed out there's no status to pick: the ADRs written to `docs/adr/` are accept
 
 ### Without a question tool
 
-Only when no such tool exists, show the one-line summaries and ask in your reply whether to accept all, review one by one or choose some, with a literal checkbox list, one `- [ ]` per draft (or per group, past about 15), and the status in the same message when signed in. End your turn on it.
+Only when no such tool exists, show the one-line summaries and ask in your reply whether to accept all, review one by one or choose some, with a literal checkbox list, one `- [ ]` per draft (or per group, past about 15), and the status in the same message when signed in with a connected repository. End your turn on it.
 
 Don't create anything until the person answers, or when they pick none.
 
@@ -252,7 +255,7 @@ A rule under `.claude/rules/` that a created ADR was drafted from still reaches 
 
 Start with what steps 1 and 2 did: the ADRs moved and converted, the decisions whose policies a model wrote, and the files still not converted, with why. Then add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. Name any `.claude/rules/` file or rule you removed, and the ones the person kept. adr-draft can update or delete any of the new ADRs later.
 
-Signed in, when the survey found files under `docs/adr/` that Actual AI doesn't have, name them and ask whether to send them to Actual AI with `actual adr create --all`. Run it only after a yes and report its result, both as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
+Signed in with a connected repository, when the survey found files under `docs/adr/` that Actual AI doesn't have, name them and ask whether to send them to Actual AI with `actual adr create --all`. Run it only after a yes and report its result, both as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
 
 ## Failure and completion
 

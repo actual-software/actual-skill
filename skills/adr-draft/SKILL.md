@@ -47,6 +47,7 @@ This skill handles one ADR at a time. When the request holds several decisions, 
 ```bash
 actual whoami                    # exit 0: signed in; exit 2: not signed in
 actual adr list --json --limit 200
+actual adr list --limit 1 >/dev/null   # signed in: stderr names a missing connected repository
 ```
 
 Signed out, `list` reads the decision files under `docs/adr/`. Signed in, it reads this repository's decisions in Actual AI; page on with `--offset` and the `next_offset` it returns. Open the related ones with `actual adr show <id> --json`. For a create, also look at `ls docs/adr/`, since `list` leaves out files with no ADR header.
@@ -54,7 +55,12 @@ Signed out, `list` reads the decision files under `docs/adr/`. Signed in, it rea
 - **Create.** Don't draft a decision either place already holds. Say which one covers it, and offer to update that one instead.
 - **Update or delete.** Find the ADR the person means by its title and policies. When more than one could be it, ask which.
 
-Keep the answer `actual whoami` gave: it decides where each command acts.
+Signed in, the last command checks for a connected repository before you draft. When its standard error says `Listing the whole organization: <reason>`, no connected repository is this checkout's, and the reason says why:
+
+- **`<owner/name> matches <N> connected repositories`.** Ask the person which one to use, and pass `--repo <name, owner/name or id>` to `create`.
+- **Any other reason**, such as no `origin` remote or one Actual AI doesn't have connected. Actual AI has nowhere to keep this checkout's decisions, so from actual 0.19.0 `create`, `update` and `publish` work on the files under `docs/adr/` as they do signed out, and say so on standard error. Follow the signed-out steps from here on, and read the decision files under `docs/adr/` instead of `list`, which read the whole organization. An older CLI refuses `create` there (exit 2, asking for `--repo`): offer the upgrade as above, or ask for a connected repository to pass with `--repo`.
+
+Keep the answer `actual whoami` gave and, signed in, whether the checkout has a connected repository: together they decide where each command acts. Below, "signed out" also covers signed in with no connected repository.
 
 ## Draft the ADR
 
@@ -184,7 +190,7 @@ Create one ADR per command, and read each result before the next:
 
 - **Exit 0.** `adr_id` is the decision's id in Actual AI and `status` how it was saved. The decision is saved to Actual AI; this command writes no local file. For an accepted decision, Actual AI opens a pull request that writes its rule files. A draft governs once someone publishes it (`actual adr publish <id>`, or in the web app).
 - **Exit 1.** Nothing was saved: Actual AI refused the content and the error lists the reasons, or it looks like one the repository already has and the error names the match. Re-run with `--allow-duplicate` only when the person says to keep it after seeing that match.
-- **Exit 2.** The sign-in lapsed, there's no access to the organization, or no connected repository matches the checkout's `origin` remote. Hand the sign-in back to the person, or ask which connected repository to use and pass `--repo <name, owner/name or id>`.
+- **Exit 2.** The sign-in lapsed, there's no access to the organization, or the checkout's `origin` remote matches more than one connected repository (before actual 0.19.0, also when it matches none). Hand the sign-in back to the person, or ask which connected repository to use and pass `--repo <name, owner/name or id>`.
 - **Exit 3, saying the decision may have been saved.** Don't run `create` again: a second run can save a second copy. Run `actual adr list --json` and look for the title first.
 - **Any other exit 3.** Actual AI couldn't be reached or answered with an error, and the message says which. Tell the person, and offer to try again later.
 
