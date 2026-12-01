@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Signed in, in a checkout with no `origin` remote whose `docs/adr/` holds decision files and `.actual/rules/` none, the session-start note says the checkout has no origin remote, so Actual AI has no connected repository to read rule files from, and that `actual adr check` names what each file still needs. Before, it said rule files come from the repository's decisions in Actual AI, which can't happen there
+
 ## [3.1.0] - 2026-12-01
 
 ### Added

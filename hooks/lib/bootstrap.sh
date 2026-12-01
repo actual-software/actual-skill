@@ -929,7 +929,19 @@ docs_adr_without_rules_notice() {
         "$ask" "$(upgrade_advice). Then check with: actual adr --help (it should name refresh)"
       ;;
     *)
-      cat <<EOF
+      if [ "$state" = ran ] && [ "$(extract_json_string_field "$ADR_REFRESH_REPORT" mode)" = signed-in ] \
+         && ! git -C "$ADR_REFRESH_ROOT" remote get-url origin >/dev/null 2>&1; then
+        cat <<EOF
+${lead}
+Signed in, rule files come from this repository's decisions in Actual AI, but
+this checkout has no origin remote, so Actual AI has no connected repository to
+read them from. Rule files follow Actual AI here once an origin remote names a
+connected repository. Meanwhile \`actual adr check\` names what each file under
+docs/adr/ still needs to be normalized. Mention this to the user once, at a
+natural pause, and change none of those files without their yes.
+EOF
+      else
+        cat <<EOF
 ${lead}
 Signed out, a file gets a rule file once it is accepted and \`actual adr check\`
 passes it, and that check names what each file still needs; signed in, rule
@@ -937,6 +949,7 @@ files come from this repository's decisions in Actual AI instead. Mention this
 to the user once, at a natural pause, and change none of those files without
 their yes.
 EOF
+      fi
       if [ "$state" = off ]; then
         cat <<'EOF'
 
