@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.16.0] - 2026-12-01
 
 ### Added
-- `/actual-cli:adr-bootstrap sessions` (`$adr-bootstrap sessions` in Codex) proposes up to five ADRs from the decisions made in this checkout's Claude Code and Codex sessions of the last seven days, leaving out any an existing ADR covers. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions)
+- `/actual-cli:adr-bootstrap sessions` (`$adr-bootstrap sessions` in Codex) proposes up to five ADRs from the decisions made in this checkout's Claude Code and Codex sessions of the last seven days, leaving out any an existing ADR covers. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions) and [The adr-bootstrap skill](https://docs.actual.ai/plugin/skills/adr-bootstrap)
 
 ### Changed
 - The `actual` and `adr-draft` skills show a signed-out rule id with eight hex digits of the decision id, such as `R-0B6F2A1E-001`, the form Actual CLI 0.18.0 prints and `actual adr update` takes. Needs Actual CLI 0.18.0. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions) and [The actual skill](https://docs.actual.ai/plugin/skills/actual)
