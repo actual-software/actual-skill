@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.2] - 2026-12-01
+
 ### Changed
 - The `actual` skill's links to the Actual CLI's documentation (ADR commands, adr-bot and the Advisor, further reading) point to docs.actual.ai, where those pages moved. This repository's docs pages, which only pointed there, are removed; the README, AGENTS.md and CLAUDE.md point to docs.actual.ai, and the decisions stay in `docs/adr/`. See [The actual skill](https://docs.actual.ai/plugin/skills/actual)
 
