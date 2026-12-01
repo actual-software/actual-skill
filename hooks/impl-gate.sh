@@ -63,10 +63,10 @@ SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # 1. Drain stdin before any early exit, so the caller never sees SIGPIPE.
 payload=$(cat)
 
-# 2. Explicit opt-out, shared with plan-gate.sh -- one switch disables all
-#    of this plugin's governance hooks. Also a no-op inside actual-cli's own
+# 2. Explicit opt-out: ACTUAL_IMPL_CHECK=off for this check alone, or the
+#    master switch for every hook. Also a no-op inside actual-cli's own
 #    subprocesses, or this hook would recurse (see inside_actual_subprocess).
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+if impl_check_off; then
   exit 0
 fi
 

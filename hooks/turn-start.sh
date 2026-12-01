@@ -45,7 +45,7 @@ payload=$(cat)
 
 # The same switches as the gates: off for all hooks, and never inside one of
 # actual-cli's own subprocesses.
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+if hooks_off; then
   exit 0
 fi
 

@@ -359,6 +359,40 @@ test('ACTUAL_RULES_BRIEF=off disables the brief on its own', async (fire: any, o
   expect(r.result.stdout).toBe('TOOL OUTPUT');
 });
 
+test('ACTUAL_HOOKS=off disables the brief on reads and writes', async (fire: any, on: any) => {
+  const runs = harness(on, { env: { ACTUAL_HOOKS: 'off' }, tool: WRITE_RESULT });
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  await fire.tool.call({ tool: 'Write', file_path: '/repo/src/persistence/new_store.ts', tool_use_id: 'sw_1' });
+  expect(runs.length).toBe(0);
+});
+
+test('ACTUAL_RULES_BRIEF_READS=off stops the brief on reads and keeps it on writes', async (fire: any, on: any) => {
+  let writing = false;
+  const runs = harness(on, { env: { ACTUAL_RULES_BRIEF_READS: 'off' }, tool: () => (writing ? WRITE_RESULT : undefined) });
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.length).toBe(0);
+  writing = true;
+  const w = await fire.tool.call({ tool: 'Write', file_path: '/repo/src/persistence/new_store.ts', tool_use_id: 'sr_2' });
+  expect(runs.length).toBe(1);
+  expect(w.context).toEqual([BRIEF]);
+});
+
+test('ACTUAL_RULES_BRIEF_WRITES=off stops the brief on writes and keeps it on reads', async (fire: any, on: any) => {
+  const envSets: any[] = [];
+  let writing = true;
+  const runs = harness(on, { env: { ACTUAL_RULES_BRIEF_WRITES: 'off' }, tool: () => (writing ? WRITE_RESULT : undefined), envSets });
+  await fire.tool.call({ tool: 'Edit', file_path: '/repo/src/a.ts', tool_use_id: 'sw_2' });
+  await fire.tool.call({ tool: 'Write', file_path: '/repo/src/persistence/new_store.ts', tool_use_id: 'sw_3' });
+  expect(runs.length).toBe(0);
+  // Not announced either, so rules-brief.sh, which honours the same switch,
+  // is not stood down on a write it would otherwise brief.
+  expect(envSets).toEqual([]);
+  writing = false;
+  const r = await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.length).toBe(1);
+  expect(briefed(r)).toBe(BRIEF);
+});
+
 test('ACTUAL_CLI_SUBPROCESS=1 keeps a judge from being briefed into its own verdict', async (fire: any, on: any) => {
   const runs = harness(on, { env: { ACTUAL_CLI_SUBPROCESS: '1' } });
   const r = await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });

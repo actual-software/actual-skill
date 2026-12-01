@@ -2,7 +2,7 @@
   "name": "actual",
   "displayName": "Actual.AI Plugin",
   "description": "Checks your coding agent's plans before approval and its changes at the end of every turn against the ADR rules committed in .actual/rules/, briefs it on the rules for each file it reads, and lets you override a denied rule from the session. Also writes ADRs with you, one at a time with adr-draft or a repository's foundation set with adr-bootstrap, and runs and troubleshoots the actual CLI, including adr-bot and the advisor on request",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "author": {
     "name": "actual-software"
   },
@@ -19,11 +19,41 @@
     "impl-check"
   ],
   "userConfig": {
+    "allHooks": {
+      "type": "boolean",
+      "title": "Hooks: run Actual's hooks",
+      "default": true,
+      "description": "Turn off to stop everything this plugin does in a session: both checks, rule briefing, the summary row above the prompt and the CLI upgrade offers. ACTUAL_HOOKS=off or =on wins over this setting; ACTUAL_PLAN_GATE=off also turns everything off."
+    },
+    "planCheck": {
+      "type": "boolean",
+      "title": "Hooks: check plans",
+      "default": true,
+      "description": "Check the agent's plan against .actual/rules/ before you see the approval dialog. ACTUAL_PLAN_CHECK=off or =on wins over this setting."
+    },
+    "implCheck": {
+      "type": "boolean",
+      "title": "Hooks: check each turn's changes",
+      "default": true,
+      "description": "Check the agent's accumulated diff against .actual/rules/ at the end of every turn. ACTUAL_IMPL_CHECK=off or =on wins over this setting."
+    },
+    "briefReads": {
+      "type": "boolean",
+      "title": "Hooks: brief rules on file reads",
+      "default": true,
+      "description": "Tell the agent which rules govern a file when it reads it. ACTUAL_RULES_BRIEF_READS=off or =on wins over this setting; ACTUAL_RULES_BRIEF=off turns off briefing on reads and writes."
+    },
+    "briefWrites": {
+      "type": "boolean",
+      "title": "Hooks: brief rules on file writes",
+      "default": true,
+      "description": "Tell the agent which rules govern a file when it edits or writes it. ACTUAL_RULES_BRIEF_WRITES=off or =on wins over this setting; ACTUAL_RULES_BRIEF=off turns off briefing on reads and writes."
+    },
     "maxSessionChars": {
       "type": "number",
       "title": "Rule brief: per-session character budget",
       "default": 48000,
-      "description": "Stop briefing once this many characters of rule context have been injected in one session. Measured: 40 governed files against a 425-rule repository injected 18,751 characters with dedup active, so the default is about 2.5x an ordinary session and exists to catch runaway accumulation, not to tune relevance. Set 0 to turn briefing off entirely where the mod loads; the Read hook used on older Claude Code has no cap."
+      "description": "Stop briefing once this many characters of rules have reached the agent in one session. The default is well above what an ordinary session uses. To turn briefing off, use the two \"brief rules\" rows."
     },
     "maxChars": {
       "type": "number",
@@ -61,7 +91,7 @@
       "type": "boolean",
       "title": "Governance: approve plans for an unattended agent",
       "default": false,
-      "description": "Answer Claude Code's plan dialog for the agent, so a session nobody is watching never waits on it. The plan check still runs first: a conflicting plan is denied and revised, and only a plan it passes (or could not check) is approved. Also turns off the denial dialog, whatever the row above says. Approves in any repository while on. ACTUAL_UNATTENDED=on or =off wins over this setting."
+      "description": "Answer Claude Code's plan dialog for the agent, so a session nobody is watching never waits on it. The plan check still runs first: a conflicting plan is denied and revised, and only a plan it passes (or could not check) is approved; with the plan check switched off, every plan is. Also turns off the denial dialog, whatever the row above says. Approves in any repository while on. ACTUAL_UNATTENDED=on or =off wins over this setting."
     }
   }
 }

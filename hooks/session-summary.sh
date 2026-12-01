@@ -32,10 +32,9 @@ is_codex_host || exit 0
 # Its news waits for the next prompt, since this reply takes only its line.
 adr_refresh_first turn
 
-# The line reports briefing, so briefing's own switch silences it as well as
-# the master one.
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] \
-   || [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ] || inside_actual_subprocess; then
+# The line reports briefing, so with briefing off for both reads and writes it
+# goes too, as it does with the master switch.
+if brief_off read && brief_off write; then
   exit 0
 fi
 
