@@ -1,6 +1,6 @@
 # ADR Discovery and Normalization
 
-Load this when the user wants ADRs under `docs/adr/` that Actual didn't write (written by hand, by a coding agent, or by another tool) brought under governance, or asks why an ADR there isn't enforced, or which ADRs Actual manages.
+Load this when the user wants ADRs under `docs/adr/` that Actual didn't write (written by hand, by a coding agent, or by another tool) brought under governance, or asks why an ADR there isn't enforced, or which ADRs Actual manages. The adr-bootstrap skill's first two steps use it too, after moving the ADRs other tools keep elsewhere into `docs/adr/`, the only folder the CLI reads.
 
 Both commands work signed out. A user without an Actual AI account gets the whole workflow; a signed-in user also gets a comparison with Actual AI and `--push`. Verify they exist first: `actual adr --help` must list `discover` and `normalize`. If it doesn't, offer the CLI upgrade.
 

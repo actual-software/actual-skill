@@ -1,32 +1,36 @@
 ---
 name: adr-bootstrap
 description: >-
-  Propose a repository's foundation set of Architecture Decision Records
-  (ADRs) with the actual CLI. Surveys the code and any files under docs/adr/
-  and, once the user agrees, this checkout's local Claude Code or Codex
-  sessions, turns what it finds into intents, observations and signals, and
-  drafts each decision that warrants an ADR. The user picks which to create
-  in multi-select questions, and the adr-draft skill creates each pick:
-  signed out an accepted file in docs/adr/, signed in a decision in Actual
-  AI. The whole repository is the default; the last N commits or this
-  session narrow it. Use when asked to bootstrap, seed or set up a
-  repository's ADRs, to find the decisions in a repository, its recent
-  commits or this session, when a repository has no decisions yet, or when
-  the actual CLI's refresh recommends adr-bootstrap. When that
-  recommendation is all that prompted it, offer the survey to the user and
-  run it only once they agree. Don't use it for a single ADR (adr-draft does
-  that) or to review code.
+  Set up a repository's Architecture Decision Records (ADRs) with the actual
+  CLI in three steps. Converts the ADRs it already has, in docs/adr/ or
+  another ADR tool's folder, that the CLI reads on its own, after one
+  question; goes through the rest with the user; then asks whether to draft
+  ADRs for what they don't cover, surveying the code and, once the user
+  agrees, this checkout's Claude Code or Codex sessions. The adr-draft
+  skill creates each draft the user picks: signed out an accepted file in
+  docs/adr/, signed in a decision in Actual AI. The last N commits or this
+  session narrow the survey. Use when asked to bootstrap, seed or set up a
+  repository's ADRs, to convert its existing ADRs, to find the decisions in
+  a repository, its recent commits or this session, or when the actual
+  CLI's refresh recommends adr-bootstrap or normalize. When that
+  recommendation alone prompted it, offer this skill and run it only once
+  the user agrees. Don't use it for a single ADR (adr-draft does that) or to
+  review code.
 ---
 
 # Bootstrap a repository's ADRs
 
-Survey a repository for the decisions it already follows and propose a foundation set of ADRs: the conventions and constraints future code should keep to. The person picks which to create, and the adr-draft skill creates each pick. Signed out, that's an accepted file in `docs/adr/` with its rule file in `.actual/rules/`, which `plan-check` and `impl-check` enforce at once. Signed in, it's a decision in Actual AI, accepted or a draft as the person picks. Nothing is created before the person answers.
+Bring a repository's ADRs under the checks in three steps:
+
+1. **Convert what the CLI reads on its own.** One question to the person covers every ADR the repository already has, in `docs/adr/` or another ADR tool's folder, that `actual adr normalize` converts with nothing left to ask.
+2. **Go through the rest with the person.** The ADRs that still have open questions, extracted and asked about in groups.
+3. **Draft ADRs for the gaps.** Whatever the first two did, ask whether to survey the repository for the decisions its ADRs don't cover yet and propose a foundation set: the conventions and constraints future code should keep to. The person picks which to create, and the adr-draft skill creates each pick.
+
+Signed out, a converted or created ADR is an accepted file in `docs/adr/` with its rule file in `.actual/rules/`, which `plan-check` and `impl-check` enforce at once. Signed in, a created one is a decision in Actual AI, accepted or a draft as the person picks. Nothing is moved, converted or created before the person answers.
 
 ## A recommendation from the CLI
 
-`actual adr refresh` recommends this skill when it finds no decision governing the repository and every file under `docs/adr/` is normalized. When that recommendation, not the person, brought you here, don't start the survey. Tell the person the repository has no decisions yet, offer the survey in one question, and go on only on a yes. After a no, don't offer it again in the session.
-
-When files under `docs/adr/` aren't normalized, the refresh recommends `normalize` instead (`--json` reports `recommendation` as `normalize`; CLIs before that report `adr-bootstrap` for them too). Those files are the repository's decisions in another format, so offer to convert them first, as "Normalize the ADRs the repository has" below describes, not the survey.
+`actual adr refresh` recommends `normalize` when no decision governs the repository and files under `docs/adr/` aren't normalized (`--json` reports `recommendation` as `normalize`), and this skill when every file there is normalized or there are none. When either recommendation, not the person, brought you here, don't start any step. Tell the person what the refresh found (ADRs in a format no check reads yet, or no decisions at all), offer this skill's steps in one question, and go on only on a yes. After a no, don't offer it again in the session.
 
 Signed in, the same refresh can also list files under `docs/adr/` that aren't in Actual AI yet and say `actual adr create --all` sends them. Don't run it on your own: it sends the person's `docs/adr/` files to Actual AI, so it waits on their yes, as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
 
@@ -53,7 +57,7 @@ This skill drafts to adr-draft's rules and creates through its steps. Load the a
   With fewer than `N` commits, use as many as exist.
 - **"This session".** Only what changed in this session: the files edited and the decisions behind them. `git status` and `git diff` help.
 
-The two narrower windows read no past sessions.
+The two narrower windows read no past sessions. Steps 1 and 2 cover the repository's ADRs whatever the scope; it narrows only step 3's survey.
 
 ## Read the decisions the repository has
 
@@ -65,34 +69,76 @@ ls docs/adr/ .actual/rules/ 2>/dev/null
 
 Signed out, `list` reads the decision files under `docs/adr/` that carry an ADR header and leaves the rest out. Signed in, it reads this repository's decisions in Actual AI; page on with `--offset` and the `next_offset` it returns. Read every file under `docs/adr/`, headed or not, and open the related decisions with `actual adr show <id> --json`. Don't propose a decision that `list` shows.
 
-A file under `docs/adr/` with no ADR header, or one `actual adr discover` lists as written elsewhere, records a decision in another format, which no check reads yet. Don't draft a new ADR for it: that leaves two copies of one decision. Convert it in place, as the next section describes, unless the person chooses a foundation set for many generated files there. A file under `docs/adr/drafts/` isn't converted (`normalize` leaves that folder alone), so count each as an intent and draft its decision to adr-draft's rules, naming the file it came from; whether to keep that file once the new ADR exists is the person's call.
+A file under `docs/adr/` with no ADR header, or one `actual adr discover` lists as written elsewhere, records a decision in another format, which no check reads yet, and so does an ADR in another tool's folder (step 1 lists them). Don't draft a new ADR for it: that leaves two copies of one decision. Convert it, as steps 1 and 2 describe, unless the person chooses a foundation set for many generated files there. A file under `docs/adr/drafts/` isn't converted (`normalize` leaves that folder alone), so count each as an intent and draft its decision to adr-draft's rules, naming the file it came from; whether to keep that file once the new ADR exists is the person's call.
 
 Signed in, a file under `docs/adr/`, outside `docs/adr/drafts/`, with an ADR header that `list` doesn't show is a decision Actual AI doesn't have yet, such as one a signed-out `create` wrote. Don't propose it again. Sending such files is `actual adr create --all`, which sends the person's `docs/adr/` files to Actual AI, so never run it on your own: the report asks about them.
 
 Keep the answer `actual whoami` gave: it decides where each pick is created.
 
-## Normalize the ADRs the repository has
+## Step 1: convert what the CLI reads on its own
 
-Run this before you survey anything else, in every scope:
+Run this before anything else, in every scope:
 
 ```bash
 actual adr discover --json
 ```
 
-When it lists files written elsewhere (or `ls docs/adr/` shows files with no ADR header), tell the person those files are their existing ADRs in another format, and that converting them makes them govern without writing them again. Offer the conversion in one interactive question, and on a yes follow the actual skill's `references/adr-discovery.md` from its Preview step: `actual adr normalize --all --dry-run --json` shown to the person before anything is written, prose decisions extracted into `--extracted` with `--no-model`, each open question (such as a status the file doesn't state) put to the person and passed with `--answers`, and `discover` again to confirm. Never pass `--yes` here: it writes every undecided decision as a draft, which doesn't govern. Signed in, `--push` saves the converted decisions to Actual AI, and runs only on the person's yes. Report the rule files it wrote, and show any converted policy that reads wrong so the person can fix it with adr-draft's update.
+It sorts the files under `docs/adr/`, the only folder the CLI reads. Other ADR tools keep theirs elsewhere, so also look for ADRs in these folders:
+
+- adr-tools: `doc/adr/`, or the folder `.adr-dir` names.
+- MADR: `docs/decisions/`.
+- log4brains: the `adrFolder` in `.log4brains.yml`, and its packages' folders in a monorepo.
+- Backstage: the folder a `backstage.io/adr-location` annotation in a `catalog-info.yaml` names.
+- `docs/adrs/`, `docs/architecture/decisions/`, `architecture/decisions/`, `adr/` and `decisions/`.
+
+An ADR there is a Markdown file named like `0001-use-postgres.md`, or one with Status, Context, Decision and Consequences headings or MADR's front matter. Indexes and templates (`README.md`, `index.md`, `template.md`) aren't ADRs.
+
+When `discover` lists nothing to normalize and no such folder holds an ADR, go to step 3. Otherwise preview the files under `docs/adr/`, writing nothing and running no model:
+
+```bash
+actual adr normalize --all --dry-run --no-model --json
+```
+
+Each file's `outcome` sorts it:
+
+- `would-write` or `would-reindex`: the CLI converts it as it stands.
+- `needs-input` with only a `policies` question: a decision written as prose. On a yes, the CLI's own model writes its policies, when a runner is set up.
+- `needs-input` with any other question, such as a status the file doesn't state: step 2 asks the person.
+- `skipped`: not converted, for the `reason` it gives.
+
+The CLI can't read the files in other folders until they're in `docs/adr/`, so count those by folder.
+
+Then ask one interactive question (`AskUserQuestion` in Claude Code; without one, ask in your reply and end your turn on it). Say what a yes does: how many files convert as they stand; how many are prose decisions whose policies the CLI's model writes, with nobody reading them first, when a runner is set up (step 2 takes them otherwise); which folders' ADRs move into `docs/adr/` first; and how many have questions for step 2. The answers are **Convert them** (recommended) and **Leave them as they are**.
+
+On a yes:
+
+1. Move each ADR from another folder into `docs/adr/` with `git mv`, keeping its file name, so each decision has one copy. When a name is already taken there, move that folder's ADRs into a subfolder named for it instead (`docs/adr/doc-adr/` for `doc/adr/`). Leave indexes and templates where they are, and point the tool's own setting at the new place (`.adr-dir`, log4brains' `adrFolder`, the Backstage annotation) so its next ADR lands there too.
+2. Run `actual adr normalize --all --json`. It converts every file it can with no question, the moved and the prose ones included, and reports the rest as `needs-input` without writing them. Never pass `--yes`: it writes every undecided decision as a draft, which doesn't govern.
+3. Signed in, `--push` saves the converted decisions to Actual AI. It publishes them to the person's organization, so it runs only on a yes of its own.
+
+Then tell the person what moved and which rule files were written, and name each decision whose policies a model wrote (its `follow_ups` say so), so they can review the wording in the doc; adr-draft's update fixes one that reads wrong. When the report's `model` says no model ran, the prose files are still `needs-input`, and step 2 extracts them.
+
+On a no, move and convert nothing, skip step 2 and go to step 3. Don't draft ADRs for the decisions those files record either: they're the person's, and a second copy would compete with them. Name them in the report as not converted.
 
 ### Many files written elsewhere
 
-Converting is right for a handful of files, each a decision someone wrote. When `discover` lists more than about twenty, look at a sample before offering anything: files that share one template, one commit or one generator's wording (hundreds of near-identical files a tool wrote) record few decisions many times over, and converting each one asks the person about every file and leaves hundreds of rule files that say much the same thing. Then offer two choices in the one question instead:
+Converting is right for a handful of files, each a decision someone wrote. When step 1 finds more than about twenty, look at a sample before asking: files that share one template, one commit or one generator's wording (hundreds of near-identical files a tool wrote) record few decisions many times over, and converting each one leaves hundreds of rule files that say much the same thing. Then the one question offers a third answer:
 
-- **Convert them all**, as above. Say how many files it is, that a prose file needs a model or an extraction each, and that its questions come grouped, so the same question for many files is asked once.
-- **Draft a foundation set from them.** Read them grouped by topic rather than one by one, fold each group into the decision it records, keep only the decisions the code bears out, and draft one ADR per decision to adr-draft's rules as the rest of this skill does, naming in each draft's References the files it came from. The originals stay as they are while the person picks. After the picks are created, offer, in one more question, to move the originals out of `docs/adr/` (to `docs/adr-archive/`, say, where no check, `discover` or refresh reads them) so they don't sit beside the new ADRs as unconverted decisions; move them only on a yes, with `git mv`, and leave them otherwise.
+- **Convert them**, as above. Say how many files it is, and that step 2 asks a question many files share once, not file by file.
+- **Draft a foundation set from them.** Read them grouped by topic rather than one by one, fold each group into the decision it records, keep only the decisions the code bears out, and draft one ADR per decision to adr-draft's rules as step 3 does, naming in each draft's References the files it came from. This answer skips step 2 and step 3's question. The originals stay as they are while the person picks. After the picks are created, offer, in one more question, to move the originals out of `docs/adr/` (to `docs/adr-archive/`, say, where no check, `discover` or refresh reads them) so they don't sit beside the new ADRs as unconverted decisions; move them only on a yes, with `git mv`, and leave them otherwise.
+- **Leave them as they are**, as after a no.
 
-After a no to both, leave the files as they are, as below.
+## Step 2: go through the rest with the person
 
-After a no, leave the files as they are, and don't draft ADRs for the decisions they record: they're the person's, and a second copy would compete with them. Name them in the report as not converted.
+Step 2 takes the files step 1's run left as `needs-input`. Follow the actual skill's `references/adr-discovery.md` from its Extract step: extract each prose decision no model read into `--extracted`, with `--no-model`; put each open question to the person, grouped as that reference and "Let the person choose" below describe, so a question many files share is asked once for all of them or once per group; pass the answers with `--answers`; and run `discover` again to confirm. Report any file still not converted, with its reason.
 
-Either way, the converted or declined files are the repository's existing decisions for the rest of this skill: read each one (or, for many generated files, each group), and propose nothing they already decide. The foundation-set choice is the one exception: there the new ADRs are drafted from those files, to replace them.
+## Step 3: draft ADRs for the gaps
+
+Whatever steps 1 and 2 did, ask one question next: whether to survey the repository for the decisions its ADRs don't cover yet and draft ADRs for them. Skip it only when the person's own request already asked for new ADRs, as a scope of the last N commits or of this session does. After a no, report what steps 1 and 2 did and stop.
+
+The ADRs steps 1 and 2 converted, and the files the person chose to leave as they are, are the repository's existing decisions here: read each one (or, for many generated files, each group), and propose nothing they already decide. The foundation-set answer is the one exception: there the new ADRs are drafted from those files, to replace them.
+
+On a yes, the sections from here through "Create the picks" are step 3.
 
 ## Read this checkout's sessions, once the person agrees
 
@@ -191,15 +237,16 @@ Hand the picked drafts to adr-draft in ranked order, as its "Drafts handed over 
 
 ## Report
 
-Add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. adr-draft can update or delete any of the new ADRs later.
+Start with what steps 1 and 2 did: the ADRs moved and converted, the decisions whose policies a model wrote, and the files still not converted, with why. Then add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. adr-draft can update or delete any of the new ADRs later.
 
 Signed in, when the survey found files under `docs/adr/` that Actual AI doesn't have, name them and ask whether to send them to Actual AI with `actual adr create --all`. Run it only after a yes and report its result, both as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
 
 ## Failure and completion
 
+- The person declines step 1: move and convert nothing, and go on to step 3's question.
 - Nothing in scope warrants an ADR: say so and stop.
-- The person declines the survey or picks no draft: create nothing and stop.
+- The person declines step 3 or picks no draft: create nothing and stop.
 - The person declines the session read: survey without it.
 - Git, an ADR listing or a session folder isn't available: say so and survey what you can. Never invent history, sessions or existing ADRs.
 
-The skill is done when nothing warranted an ADR and you said so, when the person declined, or when every picked ADR is created through adr-draft and reported.
+The skill is done once steps 1 and 2 are settled and, in step 3, nothing warranted an ADR and you said so, the person declined, or every picked ADR is created through adr-draft and reported.
