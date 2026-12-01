@@ -41,9 +41,10 @@ SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # 1. Drain stdin before any early exit, so the caller never sees SIGPIPE.
 payload=$(cat)
 
-# 2. Explicit opt-out, and a no-op inside actual-cli's own subprocesses (see
-#    inside_actual_subprocess).
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+# 2. Explicit opt-out: ACTUAL_PLAN_CHECK=off for this check alone, or the
+#    master switch for every hook. And a no-op inside actual-cli's own
+#    subprocesses (see inside_actual_subprocess).
+if plan_check_off; then
   exit 0
 fi
 

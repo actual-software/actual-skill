@@ -111,11 +111,16 @@ if [ "$event" = PreToolUse ] && [ -n "${ACTUAL_SKILL_MOD_SESSION:-}" ] && ! is_c
   fi
 fi
 
-# Two switches, because they answer different questions. ACTUAL_PLAN_GATE is the
-# master off switch every hook in this plugin honours. ACTUAL_RULES_BRIEF turns
-# off read-time briefing alone, leaving the plan and Stop gates running: briefing
-# is the only hook here that fires on every Read, so it is the only one whose
-# cost a user might want to drop without giving up the checks that block.
+# Three switches, because they answer different questions. hooks_off is the
+# master off switch every hook in this plugin honours. brief_off turns off
+# briefing alone, for reads or for writes, leaving the plan and Stop gates
+# running: briefing is the only hook here that fires on every read, so it is
+# the only one whose cost a user might want to drop without giving up the
+# checks that block. A PreToolUse call is a write (Edit or Write, and Codex's
+# apply_patch), a PostToolUse one a read (Read, and Codex's shell reads). A
+# read with its briefing off exits here; a write with its briefing off goes on
+# to the block below, which a briefing switch never turns off, and briefs
+# nothing.
 # Also a no-op inside actual-cli's own subprocesses (see
 # inside_actual_subprocess). Briefing cannot recurse the way impl-gate.sh does
 # -- it spawns no judge -- but a judge subprocess reads files constantly, so
@@ -123,8 +128,10 @@ fi
 # and each brief it forwarded would land in the judge's own context as
 # additionalContext. A conformance judge must weigh the rules it was given,
 # not rules a hook injected into it mid-prompt.
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || { [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ] && [ "$event" = PostToolUse ]; } \
-   || inside_actual_subprocess; then
+if hooks_off; then
+  exit 0
+fi
+if [ "$event" = PostToolUse ] && brief_off read; then
   exit 0
 fi
 
@@ -150,9 +157,9 @@ if block=$(cli_block_message "$dir"); then
   exit 0
 fi
 
-# The mod briefs this edit; ACTUAL_RULES_BRIEF=off turns the brief off but not
-# the block above.
-if [ "$mod_briefs" = 1 ] || [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ]; then
+# The mod briefs this edit; briefing switched off for writes turns the brief
+# off but not the block above.
+if [ "$mod_briefs" = 1 ] || { [ "$event" = PreToolUse ] && brief_off write; }; then
   exit 0
 fi
 

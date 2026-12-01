@@ -20,8 +20,7 @@ run_codex() {
   local status
   [ -n "${KEEP_CACHE:-}" ] || rm -rf "${WORK}/cache"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
-        -u CLAUDE_PROJECT_DIR -u ACTUAL_RULES_BRIEF -u ACTUAL_RULES_BRIEF_MAX_SESSION_CHARS \
+    env "${HOOK_ENV_UNSET[@]}" -u CLAUDE_PROJECT_DIR \
         PATH="${TESTS_DIR}/bin:${PATH}" \
         ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" \
         ACTUAL_HOOK_HOST=codex \
@@ -37,7 +36,7 @@ run_codex_no_cli() {
   local script="$1" payload="$2" workdir="$3"
   local status
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_PROMPT_RANK -u CLAUDE_PROJECT_DIR \
+    env "${HOOK_ENV_UNSET[@]}" -u CLAUDE_PROJECT_DIR \
         PATH="${WORK}/empty-bin:/usr/bin:/bin" \
         ACTUAL_HOOK_HOST=codex \
         bash "$script" < "$payload" > "${WORK}/out" 2> "${WORK}/err" )
@@ -640,3 +639,47 @@ if [ "$quiet" = 1 ]; then
 else
   fail "a Codex hook ran inside an actual-cli subprocess" ""
 fi
+echo
+echo "=== Codex: on/off switches ==="
+# Codex has no /plugin rows, so the variables are its only switches: each silences its own hook
+# and leaves the one beside it answering. A Codex read is PostToolUse (shell), a write PreToolUse
+# (apply_patch).
+run_codex "$RB" "$CX_READ" "$CX_REPO" ACTUAL_TEST_MODE=brief ACTUAL_RULES_BRIEF_READS=off >/dev/null; r=$(cat "${WORK}/out")
+run_codex "$RB" "$CX_PATCH" "$CX_REPO" ACTUAL_TEST_MODE=brief ACTUAL_RULES_BRIEF_READS=off >/dev/null; w=$(cat "${WORK}/out")
+if [ -z "$r" ] && [ -n "$w" ]; then
+  pass "Codex ACTUAL_RULES_BRIEF_READS=off: no brief on a shell read, the patch is still briefed"
+else
+  fail "Codex ACTUAL_RULES_BRIEF_READS=off turned off the wrong brief" "read=$r patch=$w"
+fi
+run_codex "$RB" "$CX_READ" "$CX_REPO" ACTUAL_TEST_MODE=brief ACTUAL_RULES_BRIEF_WRITES=off >/dev/null; r=$(cat "${WORK}/out")
+run_codex "$RB" "$CX_PATCH" "$CX_REPO" ACTUAL_TEST_MODE=brief ACTUAL_RULES_BRIEF_WRITES=off >/dev/null; w=$(cat "${WORK}/out")
+if [ -n "$r" ] && [ -z "$w" ]; then
+  pass "Codex ACTUAL_RULES_BRIEF_WRITES=off: no brief on a patch, the shell read is still briefed"
+else
+  fail "Codex ACTUAL_RULES_BRIEF_WRITES=off turned off the wrong brief" "read=$r patch=$w"
+fi
+run_codex "$PG" "$CX_STOP_PLAN" "$CX_REPO" ACTUAL_TEST_MODE=deny ACTUAL_PLAN_CHECK=off >/dev/null; p=$(cat "${WORK}/out")
+run_codex "$IG" "$CX_STOP" "$CX_REPO" ACTUAL_TEST_MODE=deny ACTUAL_PLAN_CHECK=off >/dev/null; i=$(cat "${WORK}/out")
+if [ -z "$p" ] && [ -n "$i" ]; then
+  pass "Codex ACTUAL_PLAN_CHECK=off: the plan check is off and the turn check still answers"
+else
+  fail "Codex ACTUAL_PLAN_CHECK=off turned off the wrong check" "plan=$p turn=$i"
+fi
+run_codex "$PG" "$CX_STOP_PLAN" "$CX_REPO" ACTUAL_TEST_MODE=deny ACTUAL_IMPL_CHECK=off >/dev/null; p=$(cat "${WORK}/out")
+run_codex "$IG" "$CX_STOP" "$CX_REPO" ACTUAL_TEST_MODE=deny ACTUAL_IMPL_CHECK=off >/dev/null; i=$(cat "${WORK}/out")
+if [ -n "$p" ] && [ -z "$i" ]; then
+  pass "Codex ACTUAL_IMPL_CHECK=off: the turn check is off and the plan check still answers"
+else
+  fail "Codex ACTUAL_IMPL_CHECK=off turned off the wrong check" "plan=$p turn=$i"
+fi
+still=""
+for pair in "$PG:$CX_STOP_PLAN" "$IG:$CX_STOP" "$RB:$CX_READ" "$RB:$CX_PATCH" "$SS:$CX_STOP" "$PF:$CX_START"; do
+  run_codex "${pair%%:*}" "${pair#*:}" "$CX_REPO" ACTUAL_TEST_MODE=deny ACTUAL_HOOKS=off >/dev/null
+  [ -s "${WORK}/out" ] && still="$still $(basename "${pair%%:*}")"
+done
+if [ -z "$still" ]; then
+  pass "Codex ACTUAL_HOOKS=off: both checks, both briefs, the summary line and the session notice are silent"
+else
+  fail "Codex ACTUAL_HOOKS=off left hooks answering" "still answering:$still"
+fi
+

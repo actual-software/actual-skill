@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Switches to turn off the plugin's hooks, all at once or one at a time: the plan check, the check of each turn's changes, rule briefing on file reads and rule briefing on file writes. Each is a row under `/plugin` and a variable, `ACTUAL_HOOKS`, `ACTUAL_PLAN_CHECK`, `ACTUAL_IMPL_CHECK`, `ACTUAL_RULES_BRIEF_READS` and `ACTUAL_RULES_BRIEF_WRITES`, set to `off`. `ACTUAL_PLAN_GATE=off` and `ACTUAL_RULES_BRIEF=off` work as before.
+
+### Changed
+- Turning off every hook (`ACTUAL_HOOKS=off`, `ACTUAL_PLAN_GATE=off` or the "Hooks: run Actual's hooks" row) now also hides the session summary row above the prompt in Claude Code, which used to stay. When the CLI can't govern a session, the message now names `ACTUAL_HOOKS=off` as the way to work without Actual. See [Settings](https://docs.actual.ai/plugin/settings)
+
 ## [3.0.0] - 2026-12-01
 
 ### Changed
