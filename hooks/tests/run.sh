@@ -393,6 +393,23 @@ else
   fail "no manifest" "versions=$(cat "${WORK}/gate-versions" 2>/dev/null) out=$(cat "${WORK}/out")"
 fi
 
+# While actual upgrades itself, npm or Homebrew may remove the binary for a
+# moment. A hook then says the CLI is updating, not that it is missing, when the
+# CLI's self-update lock is held; a lock file nobody holds changes nothing.
+if command -v perl >/dev/null 2>&1; then
+  UPD_CFG="${WORK}/updating-cfg"; mkdir -p "$UPD_CFG"; : > "${UPD_CFG}/self-update.lock"
+  NO_CLI=1 gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_CONFIG_DIR="$UPD_CFG" >/dev/null
+  [ "$(gate_shape)" = "block ${GATE_MISSING}" ] && pass "a self-update lock nobody holds: the missing-CLI block" \
+    || fail "an unheld self-update lock changed the missing-CLI block" "$(gate_shape)"
+  perl -MFcntl=:flock -e 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; sleep 6' "${UPD_CFG}/self-update.lock" &
+  holder=$!; sleep 0.3
+  NO_CLI=1 gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_CONFIG_DIR="$UPD_CFG" >/dev/null
+  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+  [ "$(gate_shape)" = "block The actual CLI is updating right now. Try again in a minute." ] \
+    && pass "no CLI while its self-update lock is held: the prompt is told the CLI is updating" \
+    || fail "no CLI during an update still says to install it" "$(gate_shape)"
+fi
+
 # The update: as a session starts, in every repository, preflight waits for
 # `actual update --auto` before the refresh and the version check, and never on
 # a later SessionStart.

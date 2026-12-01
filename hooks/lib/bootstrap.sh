@@ -830,6 +830,16 @@ docs_adr_decision_files() {
 # a reason to block: the CLI's own exit status decides then.
 cli_block_message() {
   local dir="$1" cur status need="$MIN_CLI_VERSION"
+  # npm and Homebrew may remove the old binary for a moment while actual
+  # upgrades itself; then this is an update, not a missing CLI.
+  if ! have_actual && cli_upgrade_in_progress; then
+    sleep 1
+    hash -r
+    if ! have_actual; then
+      printf '%s' 'The actual CLI is updating right now. Try again in a minute.'
+      return 0
+    fi
+  fi
   if ! have_actual; then
     printf "Actual needs the actual CLI, and none is on this session's PATH. %s, or add the folder that holds it to the PATH your agent starts with. %s" "$(install_advice)" "$OFF_SWITCH_ADVICE"
     return 0
@@ -859,6 +869,15 @@ cli_block_message() {
 # The way out each block names, for a person who wants to work here without
 # Actual until the CLI is fixed.
 OFF_SWITCH_ADVICE='To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
+
+# True while an upgrade of actual holds the CLI's self-update lock (an flock
+# on <config dir>/self-update.lock, held while npm or Homebrew runs). Needs
+# perl, which macOS and Linux ship; without it this is false.
+cli_upgrade_in_progress() {
+  local lock="${ACTUAL_CONFIG_DIR:-${HOME:-}/.actualai/actual}/self-update.lock"
+  [ -f "$lock" ] && command -v perl >/dev/null 2>&1 || return 1
+  perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 1 : 0)' "$lock" 2>/dev/null
+}
 
 # How to install the CLI, as a sentence without its full stop.
 install_advice() {
