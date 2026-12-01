@@ -233,6 +233,8 @@ subcommand="${1:-}"
 #   bootstrap      no decision governs: the adr-bootstrap recommendation
 #   normalize      no decision governs and a file isn't normalized: the
 #                  normalize recommendation
+#   big            700 files that aren't normalized: a report of about 230 KB,
+#                  as a repository of generated ADRs gives
 #   quoted         an unnormalized list whose message holds quotes, backticks
 #                  and newlines, escaped as JSON escapes them
 #   problems       message null, and two problems, as a slow API leaves
@@ -277,6 +279,17 @@ if [ "$subcommand" = "adr" ] && [ "${2:-}" = "refresh" ]; then
     normalize)
       report '' true "  \"recommendation\": \"normalize\",${nl}" \
         '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0001-use-kafka.md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes.\nNo decision under docs/adr/ governs yet, and 1 file there records decisions in another format. Convert it before drafting new ones: `actual adr normalize --all --dry-run` shows what it would write, and the same command without `--dry-run` writes it. The plugin'"'"'s `adr-bootstrap` skill can then draft ADRs for what it doesn'"'"'t cover."' '' ;;
+    big)
+      items="" lines=""
+      n=0
+      while [ "$n" -lt 700 ]; do
+        f="docs/adr/$(printf '%08x' "$n")-1111-2222-3333-444455556666-a-generated-decision-title-number-${n}.md"
+        items="${items}${items:+,}${nl}    {${nl}      \"path\": \"${f}\",${nl}      \"reasons\": [${nl}        \"It has no ADR header.\"${nl}      ]${nl}    }"
+        lines="${lines}\\n  ${f}: It has no ADR header."
+        n=$((n + 1))
+      done
+      printf '{\n  "mode": "signed-out",\n  "written": [],\n  "rewritten": [],\n  "removed": [],\n  "kept": false,\n  "unnormalized": [%s\n  ],\n  "unnormalized_changed": true,\n  "message": "700 files under docs/adr/ aren'"'"'t normalized, so they get no rule file:%s",\n  "problems": []\n}\n' "$items" "$lines"
+      ;;
     quoted)
       report '' true '' \
         '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0002 \"draft\".md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes."' '' ;;
