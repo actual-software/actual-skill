@@ -1891,17 +1891,20 @@ else
   fail "hooks.json UserPromptSubmit registration wrong" "$(jq -c '.hooks.UserPromptSubmit' "${HOOKS_DIR}/hooks.json" 2>/dev/null)"
 fi
 
-# Codex loads no hooks from the plugin. A manifest that names no hooks file
-# loads none (Codex 0.172.0 does not fall back to hooks/hooks.json), so an
-# update never turns the hooks off until they are trusted again. The CLI writes
-# hooks/codex-user-hooks.json into the user's $CODEX_HOME/hooks.json instead,
-# so that file is held to the shape Codex reads there.
+# Codex loads no hooks from the plugin, so an update never turns them off until
+# they are trusted again: the manifest names hooks/codex-hooks.json, which
+# declares none. Without the key Codex falls back to Claude Code's
+# hooks/hooks.json and warns on every session that it can't parse it (and
+# actual-cli reads a missing key the same way, so it writes no user entries).
+# The CLI writes hooks/codex-user-hooks.json into the user's
+# $CODEX_HOME/hooks.json instead, so that file is held to the shape Codex reads.
 CODEX_MANIFEST="${HOOKS_DIR}/../.codex-plugin/plugin.json"
 CODEX_HOOKS="${HOOKS_DIR}/codex-user-hooks.json"
-if jq -e 'has("hooks") | not' "$CODEX_MANIFEST" >/dev/null 2>&1; then
-  pass "Codex manifest names no hooks, so Codex loads none from the plugin"
+if [ "$(jq -r '.hooks' "$CODEX_MANIFEST" 2>/dev/null)" = "./hooks/codex-hooks.json" ] \
+   && [ "$(jq -c '.hooks' "${HOOKS_DIR}/codex-hooks.json" 2>/dev/null)" = "{}" ]; then
+  pass "Codex manifest names hooks/codex-hooks.json, which declares no hooks"
 else
-  fail "Codex manifest names hooks; Codex would load them and ask for trust after every update" "$(jq -c '.hooks' "$CODEX_MANIFEST" 2>/dev/null)"
+  fail "Codex must load no plugin hooks and must not fall back to hooks/hooks.json" "manifest=$(jq -c '.hooks' "$CODEX_MANIFEST" 2>/dev/null) file=$(jq -c '.hooks' "${HOOKS_DIR}/codex-hooks.json" 2>/dev/null)"
 fi
 
 if [ -f "$CODEX_HOOKS" ] \

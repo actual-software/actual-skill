@@ -6,7 +6,7 @@ The plugin ships to two agents, Claude Code and Codex, and each updates an insta
 
 The hook scripts are shared, so the two manifests carry one version, and a pull request raises both together; the hook harness fails when they differ. A pull request that changes anything under these paths raises it, in the same pull request:
 
-- `hooks/`, including `hooks/lib/`, `hooks/hooks.json`, `hooks/codex-user-hooks.json` and the mod, `hooks/register.js`
+- `hooks/`, including `hooks/lib/`, `hooks/hooks.json`, `hooks/codex-hooks.json` (which stays empty), `hooks/codex-user-hooks.json` and the mod, `hooks/register.js`
 - `skills/`
 - `commands/`
 - `.claude-plugin/`

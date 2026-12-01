@@ -283,8 +283,10 @@ run from a terminal, as a review does, judges the rule files as they are.
 
 ### Codex hooks
 
-`.codex-plugin/plugin.json` names no hooks, so Codex loads none from the plugin (and
-never reads Claude Code's `hooks/hooks.json`, whose `modules` key its parser rejects).
+`.codex-plugin/plugin.json` names `hooks/codex-hooks.json`, which declares no hooks, so
+Codex loads none from the plugin. Without that key Codex would fall back to Claude
+Code's `hooks/hooks.json`, whose `modules` key its parser rejects, with a warning on
+every session.
 Instead the CLI (`actual update --auto --agent codex`, `actual plugin update`) copies
 each release to `~/.actualai/actual/codex-plugin/<version>/`, points `current` at it,
 and writes `hooks/codex-user-hooks.json` into the user's `$CODEX_HOME/hooks.json`, with
