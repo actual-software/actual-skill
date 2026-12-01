@@ -1,6 +1,6 @@
 {
-  "name": "actual-cli",
-  "version": "1.16.0",
+  "name": "actual",
+  "version": "2.1.0",
   "description": "Run and troubleshoot the Actual CLI for ADR-powered coding-agent guidance.",
   "author": {
     "name": "Actual AI",
@@ -8,7 +8,7 @@
     "url": "https://actual.ai"
   },
   "homepage": "https://actual.ai/cli/docs",
-  "repository": "https://github.com/actual-software/actual-skill",
+  "repository": "https://github.com/actual-software/actual-plugin",
   "license": "Apache-2.0",
   "keywords": [
     "actual",
