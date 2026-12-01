@@ -1,0 +1,94 @@
+name: Tag Release
+
+# Merging a version bump to main is the release: this tags the merged commit
+# v<version>, and the tag starts release.yml. The tag is created with the
+# release GitHub App's token because a tag created with GITHUB_TOKEN would not
+# start another workflow, and because a tag ruleset can name that app as the
+# only actor allowed to create v* tags. The app's key lives only in the
+# release-tag environment, which runs on main alone, so a workflow on another
+# branch can't read it and tag a commit of its choosing.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .claude-plugin/plugin.json
+      - .codex-plugin/plugin.json
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Tag Release
+    runs-on: ubuntu-latest
+    environment: release-tag
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A manifest change that leaves the version alone, such as a new
+      # description, finds its tag already there and stops. A version with no
+      # notes in CHANGELOG.md stops before it is tagged, because release.yml
+      # would refuse to publish it.
+      - name: Decide whether this commit is a new release
+        id: version
+        run: |
+          VERSION=$(jq -r '.version // empty' .claude-plugin/plugin.json)
+          CODEX_VERSION=$(jq -r '.version // empty' .codex-plugin/plugin.json)
+          if [ "$VERSION" != "$CODEX_VERSION" ]; then
+            echo "::error::.claude-plugin/plugin.json has version '$VERSION' and .codex-plugin/plugin.json has '$CODEX_VERSION'. Give both manifests the same version."
+            exit 1
+          fi
+          SEMVER='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if ! [[ $VERSION =~ $SEMVER ]]; then
+            echo "::error::The plugin manifests' version '$VERSION' is not a version number such as 2.3.0."
+            exit 1
+          fi
+          TAG="v$VERSION"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "$TAG already exists; nothing to release"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LATEST=$(git tag -l 'v*' | grep -vE -- '-(alpha|beta|rc|test)[.0-9]*$' | sed 's/^v//' | sort -V | tail -n1)
+          if [ -n "$LATEST" ] && [ "$(printf '%s\n' "$LATEST" "$VERSION" | sort -V | tail -n1)" != "$VERSION" ]; then
+            echo "::error::The plugin manifests' version $VERSION is not newer than the latest release, v$LATEST. Raise it above v$LATEST in both manifests to release."
+            exit 1
+          fi
+          if ! awk -v heading="## [$VERSION]" '
+              index($0, heading) == 1 { found = 1; next }
+              found && (/^## / || /^\[[^]]+\]: /) { exit }
+              found && NF { notes = 1; exit }
+              END { exit !notes }
+            ' CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no notes under a '## [$VERSION]' heading, so its release would have none. Move the version's lines under that heading."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Get the release app token
+        if: steps.version.outputs.tag != ''
+        id: app-token
+        uses: actions/create-github-app-token@7e473efe3cb98aa54f8d4bac15400b15fad77d94  # v2.2.0
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+
+      - name: Create the tag
+        if: steps.version.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" >/dev/null
+          echo "Tagged $GITHUB_SHA as $TAG; release.yml publishes it"
