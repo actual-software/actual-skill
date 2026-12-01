@@ -3078,7 +3078,7 @@ fi
 # Actual AI; a checkout with one keeps the usual note.
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO" ACTUAL_TEST_REFRESH=no-remote)
 ctx=$(session_context)
-if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "this checkout has no origin remote" \
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "none is this checkout's: this directory has no origin remote." \
    && ! printf '%s' "$ctx" | grep -qF "files come from this repository's decisions in Actual AI instead" \
    && printf '%s' "$ctx" | grep -qF "No connected repository to read decisions for"; then
   pass "docs/adr/, no rule files, signed in with no origin remote: the session start names the missing remote"
@@ -3093,11 +3093,42 @@ cp "${RREPO}/docs/adr/0001-fake.md" "${RREMOTE}/docs/adr/"
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREMOTE" ACTUAL_TEST_REFRESH=no-remote)
 ctx=$(session_context)
 if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "files come from this repository's decisions in Actual AI instead" \
-   && ! printf '%s' "$ctx" | grep -qF "this checkout has no origin remote"; then
+   && ! printf '%s' "$ctx" | grep -qF "none is this checkout's"; then
   pass "docs/adr/, no rule files, signed in with an origin remote: the usual note"
 else
   fail "a checkout with an origin remote got the no-remote notice" "status=$st ctx=$ctx"
 fi
+# An origin remote Actual AI doesn't know: the note gives the refresh's reason.
+# The CLI reports it once, so a later session start, after another hook heard
+# it, still names it, until a refresh reads from Actual AI.
+UNCONNECTED="none is this checkout's: someone/elsewhere is not a connected repository."
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREMOTE" ACTUAL_TEST_REFRESH=unconnected)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "$UNCONNECTED" \
+   && ! printf '%s' "$ctx" | grep -qF "files come from this repository's decisions in Actual AI instead"; then
+  pass "docs/adr/, no rule files, signed in with an origin Actual AI doesn't know: the note gives the refresh's reason"
+else
+  fail "the signed-in unconnected-origin docs/adr/ notice is wrong" "status=$st ctx=$ctx"
+fi
+rm -rf "${WORK}/cache"
+KEEP_CACHE=1 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$RREMOTE" ACTUAL_TEST_REFRESH=unconnected >/dev/null
+st=$(KEEP_CACHE=1 run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREMOTE" ACTUAL_TEST_REFRESH=still-unconnected)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "$UNCONNECTED"; then
+  pass "a reason a prompt's refresh heard: the next session start still names it"
+else
+  fail "the kept unconnected reason was lost" "status=$st ctx=$ctx"
+fi
+KEEP_CACHE=1 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$RREMOTE" ACTUAL_TEST_REFRESH=signed-in >/dev/null
+st=$(KEEP_CACHE=1 run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREMOTE" ACTUAL_TEST_REFRESH=still-unconnected)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "files come from this repository's decisions in Actual AI instead" \
+   && ! printf '%s' "$ctx" | grep -qF "none is this checkout's"; then
+  pass "a refresh that read from Actual AI drops the kept reason"
+else
+  fail "the unconnected reason outlived a read from Actual AI" "status=$st ctx=$ctx"
+fi
+rm -rf "${WORK}/cache"
 OREPO="${WORK}/refresh-no-decisions"
 mkdir -p "${OREPO}/docs/adr/drafts"
 git -C "$OREPO" init -q
