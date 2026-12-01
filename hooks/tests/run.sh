@@ -171,7 +171,7 @@ echo "=== version gate: fail closed in a repository with rules ==="
 # version refusal from the CLI itself (exit 78, actual-cli 0.19.0). Each event
 # blocks in its own shape; reads and the Codex Stop helpers stay silent.
 
-GATE_MISSING='Actual needs the actual CLI, and none is on this session'\''s PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
+GATE_MISSING='Actual can'\''t find the actual CLI on this session'\''s PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
 GATE_BROKEN='The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
 GATE_PLUGIN_VERSION=$(jq -r .version "${HOOKS_DIR}/../.claude-plugin/plugin.json")
 
@@ -401,13 +401,27 @@ if command -v perl >/dev/null 2>&1; then
   NO_CLI=1 gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_CONFIG_DIR="$UPD_CFG" >/dev/null
   [ "$(gate_shape)" = "block ${GATE_MISSING}" ] && pass "a self-update lock nobody holds: the missing-CLI block" \
     || fail "an unheld self-update lock changed the missing-CLI block" "$(gate_shape)"
-  perl -MFcntl=:flock -e 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; sleep 6' "${UPD_CFG}/self-update.lock" &
-  holder=$!; sleep 0.3
+  perl -MFcntl=:flock -e 'open(my $f, ">>", $ARGV[0]) or die; flock($f, LOCK_EX) or die; open(my $r, ">", $ARGV[1]); close $r; sleep 6' "${UPD_CFG}/self-update.lock" "${UPD_CFG}/held" &
+  holder=$!
+  for _ in $(seq 1 50); do [ -e "${UPD_CFG}/held" ] && break; sleep 0.1; done
   NO_CLI=1 gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_CONFIG_DIR="$UPD_CFG" >/dev/null
-  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
   [ "$(gate_shape)" = "block The actual CLI is updating right now. Try again in a minute." ] \
     && pass "no CLI while its self-update lock is held: the prompt is told the CLI is updating" \
     || fail "no CLI during an update still says to install it" "$(gate_shape)"
+  # ACTUAL_CONFIG names the config file; the CLI keeps its lock beside it.
+  NO_CLI=1 gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_CONFIG="${UPD_CFG}/config.yaml" >/dev/null
+  [ "$(gate_shape)" = "block The actual CLI is updating right now. Try again in a minute." ] \
+    && pass "with ACTUAL_CONFIG, the lock beside that file counts" \
+    || fail "ACTUAL_CONFIG's lock was not found" "$(gate_shape)"
+  # The binary back within the second the hook waits: the normal reply.
+  ( sleep 0.4; ln -sf "${TESTS_DIR}/bin/actual" "${WORK}/empty-bin/actual" ) &
+  NO_CLI=1 gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_CONFIG_DIR="$UPD_CFG" >/dev/null
+  wait $!; rm -f "${WORK}/empty-bin/actual"
+  case "$(gate_shape)" in
+    *'updating right now'*|*"can't find the actual CLI"*) fail "a CLI back within the second still blocked" "$(gate_shape)" ;;
+    *) pass "a CLI back within the second the hook waits: no block" ;;
+  esac
+  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 fi
 
 # The update: as a session starts, in every repository, preflight waits for

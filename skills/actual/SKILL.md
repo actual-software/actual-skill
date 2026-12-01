@@ -715,7 +715,7 @@ blocks in its own event's way, with one message:
 
 Reads, the session line and `SessionEnd` stay silent. The messages:
 
-- Missing: `Actual needs the actual CLI, and none is on this session's PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.`
+- Missing: `Actual can't find the actual CLI on this session's PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.`
 - On `PATH` but `actual --version` fails: `The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.`
 - Too old: `This Actual plugin needs actual <min> or newer (you have <installed>). Run "actual self-update", then try again.` A CLI older than 0.12.0 (`SELF_UPDATE_MIN_CLI`) has no `self-update`, so it is told `Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"` instead.
 - Missing while actual upgrades itself (`cli_upgrade_in_progress`: the CLI holds the flock on `<config dir>/self-update.lock` while npm or Homebrew runs, which may remove the binary for a moment): after one more look a second later, `The actual CLI is updating right now. Try again in a minute.`

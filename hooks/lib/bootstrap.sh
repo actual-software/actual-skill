@@ -834,20 +834,23 @@ cli_block_message() {
   # upgrades itself; then this is an update, not a missing CLI.
   if ! have_actual && cli_upgrade_in_progress; then
     sleep 1
-    hash -r
     if ! have_actual; then
       printf '%s' 'The actual CLI is updating right now. Try again in a minute.'
       return 0
     fi
   fi
   if ! have_actual; then
-    printf "Actual needs the actual CLI, and none is on this session's PATH. %s, or add the folder that holds it to the PATH your agent starts with. %s" "$(install_advice)" "$OFF_SWITCH_ADVICE"
+    printf "Actual can't find the actual CLI on this session's PATH. %s, or add the folder that holds it to the PATH your agent starts with. %s" "$(install_advice)" "$OFF_SWITCH_ADVICE"
     return 0
   fi
   cur=$(installed_cli_version "${2:-}")
   status=$?
   # `actual --version` failed: installed, but broken (npm's launcher without its
   # platform package, say), which `brew install` would leave as it is.
+  if [ "$status" -eq 2 ] && cli_upgrade_in_progress; then
+    printf '%s' 'The actual CLI is updating right now. Try again in a minute.'
+    return 0
+  fi
   if [ "$status" -eq 2 ]; then
     printf '%s %s' 'The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.' "$OFF_SWITCH_ADVICE"
     return 0
@@ -874,9 +877,18 @@ OFF_SWITCH_ADVICE='To work here without Actual for now, start your agent with AC
 # on <config dir>/self-update.lock, held while npm or Homebrew runs). Needs
 # perl, which macOS and Linux ship; without it this is false.
 cli_upgrade_in_progress() {
-  local lock="${ACTUAL_CONFIG_DIR:-${HOME:-}/.actualai/actual}/self-update.lock"
+  local dir lock
+  # The config directory, found in the order actual-cli's config::paths::config_dir uses.
+  if [ -n "${ACTUAL_CONFIG:-}" ]; then
+    dir=${ACTUAL_CONFIG%/*}
+  else
+    dir=${ACTUAL_CONFIG_DIR:-${HOME:-}/.actualai/actual}
+  fi
+  lock="${dir}/self-update.lock"
   [ -f "$lock" ] && command -v perl >/dev/null 2>&1 || return 1
-  perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 1 : 0)' "$lock" 2>/dev/null
+  # Only EWOULDBLOCK means held: another error (an NFS home, where an
+  # exclusive lock needs a file open for writing, say) is not an update.
+  perl -MFcntl=:flock -e 'open(my $f, "+<", $ARGV[0]) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 1 : ($!{EWOULDBLOCK} ? 0 : 1))' "$lock" 2>/dev/null
 }
 
 # How to install the CLI, as a sentence without its full stop.
