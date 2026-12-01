@@ -252,8 +252,8 @@ gate_expect() {
 # (a refusal is the CLI's own line, which names the plugin's version).
 GATE_CASES="missing|NO_CLI=1|${GATE_MISSING}|${GATE_MISSING}
 cannot run|ACTUAL_TEST_MODE=cannot-run|${GATE_BROKEN}|${GATE_BROKEN}
-too old|ACTUAL_TEST_VERSION=0.18.0|This Actual plugin needs actual 0.19.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.|This Actual plugin needs actual 0.19.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.
-CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.0|actual 0.19.0 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.|actual 0.19.0 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.
+too old|ACTUAL_TEST_VERSION=0.18.0|This Actual plugin needs actual 0.19.1 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.|This Actual plugin needs actual 0.19.1 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.
+CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.1|actual 0.19.1 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.|actual 0.19.1 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.
 CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code."
 
 while IFS='|' read -r cond envs msg_claude msg_codex; do
@@ -280,8 +280,8 @@ while IFS='|' read -r cond envs msg_claude msg_codex; do
 done <<<"$GATE_CASES"
 
 # A warning the CLI logs before its refusal is not part of the message.
-gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.0 ACTUAL_TEST_REFUSE_WARN=1 >/dev/null
-want=$(gate_expect 'actual 0.19.0 is no longer supported (minimum 0.20.0). Run "actual self-update", then try again.' UserPromptSubmit)
+gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.1 ACTUAL_TEST_REFUSE_WARN=1 >/dev/null
+want=$(gate_expect 'actual 0.19.1 is no longer supported (minimum 0.20.0). Run "actual self-update", then try again.' UserPromptSubmit)
 [ "$(gate_shape)" = "$want" ] && pass "exit 78 after a logged warning: only the refusal line is shown" \
   || fail "exit 78 after a logged warning" "got=[$(gate_shape)]"
 
@@ -324,9 +324,9 @@ for off in ACTUAL_RULES_BRIEF_WRITES=off CLAUDE_PLUGIN_OPTION_BRIEFWRITES=false 
 done
 
 # Controls: none of these is a version block, on any hook.
-GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.19.0
-codex|at the minimum|ACTUAL_TEST_VERSION=0.19.0
-claude|a pre-release of the minimum|ACTUAL_TEST_VERSION=0.19.0-rc.1
+GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.19.1
+codex|at the minimum|ACTUAL_TEST_VERSION=0.19.1
+claude|a pre-release of the minimum|ACTUAL_TEST_VERSION=0.19.1-rc.1
 claude|an unreadable version|ACTUAL_TEST_VERSION=unreadable
 claude|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error
 codex|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error"
@@ -505,7 +505,7 @@ first=$(gate_shape)
 ( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.7.9 bash "${HOOKS_DIR}/rules-brief.sh" < "${RESOLVED}/pretooluse-edit-governed.json" > "${WORK}/out" )
 edit=$(gate_shape)
 version_calls=$(grep -c '^--version$' "${WORK}/gate-calls")
-( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.19.0 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
+( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.19.1 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
 upgraded=$(gate_shape)
 if [ "${first%% *}" = block ] && [ "${edit%% *}" = deny ] && [ "$version_calls" = 1 ] && [ "$upgraded" = none ]; then
   pass "the version is read once per prompt and cached for the edit; an upgrade unblocks the next prompt"
@@ -2922,7 +2922,7 @@ for hook in turn-start preflight; do
   KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$blocked" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=news ACTUAL_TEST_VERSION=0.7.0 >/dev/null
   blocked_out=$(cat "${WORK}/out")
   KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$next" "$REPO_WITH_RULES" >/dev/null
-  if printf '%s' "$blocked_out" | grep -qF "needs actual 0.19.0 or newer" \
+  if printf '%s' "$blocked_out" | grep -qF "needs actual 0.19.1 or newer" \
      && ! printf '%s' "$blocked_out" | grep -q "wrote 1 rule file" \
      && [ "$(grep -o 'wrote 1 rule file' "${WORK}/out" | wc -l | tr -d ' ')" = 1 ]; then
     pass "${hook}: a version block keeps the refresh's news, and the next ${hook} hands it on once"
@@ -3060,7 +3060,7 @@ else
 fi
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.0 or newer (you have 0.16.0)." \
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.1 or newer (you have 0.16.0)." \
    && printf '%s' "$ctx" | grep -qF 'npm install -g @actualai/actual@latest' && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
   pass "docs/adr/, no rule files, a CLI without the refresh: the upgrade offer at a pause, naming the version"
 else
@@ -3139,7 +3139,7 @@ fi
 rm -rf "${WORK}/cache"
 st=$(run_codex "$PF" "$CX_START" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.0" \
+if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.1" \
    && ! printf '%s' "$ctx" | grep -qE 'AskUserQuestion|Bash tool'; then
   pass "Codex docs/adr/ notice: the upgrade offer names no Claude Code tool"
 else

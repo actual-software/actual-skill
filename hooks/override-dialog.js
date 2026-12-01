@@ -5,16 +5,21 @@
 //
 // The question comes with the denial itself:
 //
-//   Plan blocked by 3 rules: R-API-AUTH-001, R-AUTH-001, R-SRB-001.
-//   1. Revise the plan to conform (Recommended)
-//   2. Override all 3 rules
+//   Your changes break an architecture decision: "API calls go through the shared http client".
+//     ✗ MUST NOT: call fetch directly. (R-961C2B52-001)  src/api/orders.ts:42
+//   https://app.actual.ai/decisions/…
+//   What should happen?
+//   1. Fix it: Claude changes the code to follow your ADRs (Recommended)
+//   2. Keep my changes: record an exception for this session
 //
-// The rules it lists are the denying gate's blocking rules as the CLI holds
-// them (`check-override --claude-hook --gate <gate> --list-blocking`), not ids
-// read from the deny text: that text quotes the plan or diff, which the agent
-// writes, so a rule-shaped line in it could add or hide a rule. "Override all"
-// records `all` with the same `--gate`, so what it turns off is exactly what
-// was listed, and never a rule only the other gate is denying.
+// The question and the rules behind it are the denying gate's blocking rules
+// as the CLI holds them (`check-override --claude-hook --gate <gate>
+// --list-blocking`, whose `question` the CLI renders from its session state and
+// rule files), not read from the deny text: that text quotes the plan or diff,
+// which the agent writes, so a rule-shaped line in it could add or hide a rule.
+// A CLI from before `question` gets the rule ids listed instead. "Keep" records
+// `all` with the same `--gate`, so what it turns off is exactly what was
+// listed, and never a rule only the other gate is denying.
 //
 // "Revise" hands the agent the denial with the user's choice and no override
 // commands in it. "Override" asks a second question, why, and then records the
@@ -68,25 +73,27 @@ const INSTRUCTIONS = /Tell the user they can type `\/actual:override[\s\S]*?`act
 
 const GATE = {
   plan: {
-    header: 'Plan blocked',
-    blocked: 'Plan blocked by',
-    revise: 'Revise the plan to conform (Recommended)',
+    // The dialog clips a header past 12 characters.
+    header: 'ADR conflict',
+    blocked: 'This plan breaks',
+    revise: 'Fix it: Claude revises the plan to follow your ADRs (Recommended)',
+    keep: 'Keep my plan: record an exception for this session',
     revised:
       'The user chose to revise the plan so it conforms to these rules. Revise it to satisfy every rule above, then call ExitPlanMode again. Do not suggest an override.',
     rest: 'Revise the plan for the rules still blocking, then call ExitPlanMode again.',
   },
   impl: {
-    // The dialog clips a header past 12 characters.
-    header: 'Code blocked',
-    blocked: 'Changes blocked by',
-    revise: 'Revise the changes to conform (Recommended)',
+    header: 'ADR conflict',
+    blocked: 'Your changes break',
+    revise: 'Fix it: Claude changes the code to follow your ADRs (Recommended)',
+    keep: 'Keep my changes: record an exception for this session',
     revised:
       'The user chose to revise the changes so they conform to these rules. Change the code to satisfy every rule above. Do not suggest an override.',
     rest: 'Revise the changes for the rules still blocking.',
   },
 };
 
-// The "why" question after "Override". `$.ui.ask` takes at most four choices,
+// The "why" question after "Keep". `$.ui.ask` takes at most four choices,
 // so the fifth code, `accepted`, is typed under "Other"; the CLI reads a
 // leading code word from the text after the target, and an older CLI keeps the
 // whole text as the local reason.
@@ -99,8 +106,8 @@ const REASONS = [
 
 export const REASON_QUESTION = {
   question:
-    'If the block is right and you\'re going ahead anyway, choose Other and type "accepted"; anything else typed there may be sent to your organization\'s admins with anything that looks like a secret removed, so don\'t type one. Otherwise, why override?',
-  header: 'Why override',
+    'Why keep it? To keep it without a reason, choose "Type something." and type accepted. Your organization\'s admins can see what you type there, so don\'t type a secret.',
+  header: 'Why keep it',
   options: REASONS.map(([label]) => label),
 };
 
@@ -139,14 +146,52 @@ export function blockingCall(ctx, gate) {
 }
 
 /**
- * The full rule keys from a finished `blockingCall` spawn, or null when the CLI
- * gave none: a build without `--list-blocking` exits non-zero on the flag.
+ * What a finished `blockingCall` spawn lists: `{ keys, question, rules }`, or
+ * null when the CLI gave no keys (a build without `--list-blocking` exits
+ * non-zero on the flag). `question` is the CLI's own question, kept only when
+ * its `rules` name exactly the blocking keys, in order, and it holds no control
+ * character but line breaks, so nothing but the CLI's lines can reach the
+ * dialog; otherwise null, and the dialog lists the ids. `rules` is the CLI's
+ * entry for each key, or empty from a CLI from before it.
  */
-export function parseBlocking(run) {
+export function parseListing(run) {
   const out = parseOverrideRun(run);
   if (!Array.isArray(out?.blocking)) return null;
   const keys = out.blocking.filter((k) => typeof k === 'string' && k);
-  return keys.length === out.blocking.length ? keys : null;
+  if (keys.length !== out.blocking.length) return null;
+  const rules = Array.isArray(out.rules) ? out.rules : [];
+  const matches = rules.length === keys.length && rules.every((r, i) => r?.key === keys[i]);
+  const question =
+    // eslint-disable-next-line no-control-regex
+    matches && typeof out.question === 'string' && !/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(out.question)
+      ? out.question
+      : null;
+  return { keys, question, rules: matches ? rules : [] };
+}
+
+/** One line for the transcript: `text` without control characters. */
+export function oneLine(text) {
+  // eslint-disable-next-line no-control-regex
+  return String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+}
+
+/**
+ * The transcript row's detail for a block the dialog is about: the decisions
+ * by title (or rule id), and where, from `parseListing`'s `rules`. Empty when
+ * the CLI gave none.
+ */
+export function blockedDetail(rules) {
+  const titles = [];
+  for (const r of rules) {
+    const name = r?.title ? `"${oneLine(r.title)}"` : oneLine(r?.rule_id);
+    if (name && !titles.includes(name)) titles.push(name);
+  }
+  if (!titles.length) return '';
+  const places = [...new Set(rules.filter((r) => r?.file).map((r) => `${oneLine(r.file)}:${r.line}`))];
+  const earlier = rules.length > 0 && rules.every((r) => r?.earlier_turn === true);
+  const shown = titles.length > 2 ? `${titles.slice(0, 2).join(', ')} and ${titles.length - 2} more` : titles.join(', ');
+  const where = places.length ? ` · ${places.slice(0, 2).join(', ')}${places.length > 2 ? ', …' : ''}` : '';
+  return `${shown}${where}${earlier ? ' · from an earlier turn' : ''}`;
 }
 
 // How a key reads in the question: its bare rule id, or the whole key where
@@ -158,25 +203,26 @@ function displayNames(keys) {
 
 /**
  * The dialog to raise for a denial from `gate` ('plan' or 'impl'), given the
- * rules the CLI says that gate is blocking (`keys`), or null when there is
- * nothing to ask: a deny that does not name the command (another gate, or a CLI
- * too old to record an in-session override), or no blocking rules to list.
+ * rules the CLI says that gate is blocking (`keys`) and the CLI's question
+ * (`cliQuestion`, from `parseListing`), or null when there is nothing to ask: a
+ * deny that does not name the command (another gate, or a CLI too old to
+ * record an in-session override), or no blocking rules to list.
  */
-export function denialQuestion(gate, reason, keys) {
+export function denialQuestion(gate, reason, keys, cliQuestion = null) {
   if (!offersOverride(reason) || !Array.isArray(keys) || keys.length === 0) return null;
   const copy = GATE[gate];
   const names = displayNames(keys);
   const what = keys.length === 1 ? '1 rule' : `${keys.length} rules`;
-  const overrideAll = keys.length === 1 ? `Override ${names[0]}` : `Override all ${keys.length} rules`;
-  // Overriding single rules is left to a typed /actual:override: a
-  // "Choose rules" step here read as confusing.
+  // "Keep" records `all` for the gate. Keeping single rules is left to a typed
+  // /actual:override: a "Choose rules" step here read as confusing.
+  const overrideAll = copy.keep;
   const options = [copy.revise, overrideAll];
   return {
     gate,
     reason,
     keys,
     overrideAll,
-    question: `${copy.blocked} ${what}: ${names.join(', ')}. What should happen?`,
+    question: cliQuestion ?? `${copy.blocked} ${what}: ${names.join(', ')}. What should happen?`,
     header: copy.header,
     options,
   };
