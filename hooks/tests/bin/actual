@@ -98,8 +98,8 @@
 # brief-notice-* modes vary that line: quoted (escaped quotes, forwarded),
 # structure (unescaped quotes that add keys), backslash (an unpaired trailing
 # backslash), escaped (a \uXXXX escape) and empty. brief-notice prints the
-# Codex shape whatever the host. `rules brief --codex-session-start` records its
-# argv and stdin and prints nothing. `session summary --codex-hook` prints the
+# Codex shape whatever the host. `rules brief --claude-session-start` and
+# `--codex-session-start` record their argv and stdin and print nothing. `session summary --codex-hook` prints the
 # line as {"systemMessage":...}; ACTUAL_TEST_SUMMARY varies it: none prints
 # nothing, extra adds a decision, plain prints the bare line, crash panics.
 # With ACTUAL_TELEMETRY_DEBUG set, every --claude-hook call first prints the line
@@ -335,7 +335,7 @@ if [ "$subcommand" = "rules" ] && [ "${2:-}" = "brief" ]; then
       --claude-hook) has_claude_hook=1 ;;
       --codex-hook) has_claude_hook=1; codex_brief=1 ;;
       --no-brief-notice) brief_notice=0 ;;
-      --codex-session-start)
+      --claude-session-start|--codex-session-start)
         if [ -n "${ACTUAL_TEST_CAPTURE:-}" ]; then
           printf '%s\n' "$@" > "${ACTUAL_TEST_CAPTURE}.session-start.argv"
           cat > "${ACTUAL_TEST_CAPTURE}.session-start"
