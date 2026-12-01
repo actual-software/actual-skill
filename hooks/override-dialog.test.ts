@@ -6,24 +6,37 @@
 // answers (the AskUserQuestion call $.ui.ask makes), and the CLI.
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
-import { denialQuestion, readAnswer, overrideOutcome, readReason, overridePrompt, REASON_QUESTION } from './override-dialog.js'
+import { denialQuestion, readAnswer, overrideOutcome, readReason, overridePrompt, cliPrompt, REASON_QUESTION } from './override-dialog.js'
 
 const ROOT = '/repo'
 const RULES = '/repo/.actual/rules'
 const SESSION = 'session-1'
 
-// The deny text as the CLI's hook_deny_reason writes it for a session.
-function denyText(ids: string[], revised = 'A revised plan is re-checked automatically.') {
+// The names the CLI prints for the override command: CLI 0.18.0 and earlier
+// name the plugin's old command, later releases the bare one.
+const OLD_CLI = '/actual-cli:override'
+const NEW_CLI = '/override'
+
+// The sentence hook_deny_reason ends a session's denial on, naming the command
+// as `name`.
+const instructions = (name: string) =>
+  `Tell the user they can type \`${name} <rule-id> [code] [reason]\` (or \`${name} all\`) as a message in ` +
+  'this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
+
+// The deny text as the CLI's hook_deny_reason writes it for a session, before
+// the gates relay it.
+function cliDenyText(ids: string[], revised = 'A revised plan is re-checked automatically.', name = OLD_CLI) {
   const lines = ids.map(
     (id, i) => `${i % 2 ? 'CONFLICT' : 'DECISION'} ${id} (MUST): reason ${i} — rule: "statement" — plan: "span"`,
   )
-  lines.push(
-    `${revised} Session: ${SESSION}. Only the user can override a rule — the agent must not ` +
-      'try. Tell the user they can type `/actual-cli:override <rule-id> [reason]` (or ' +
-      '`/actual-cli:override all`) as a message in this session, or run `actual ' +
-      'check-override` from an ordinary terminal (see `actual check-override --help`).',
-  )
+  lines.push(`${revised} Session: ${SESSION}. Only the user can override a rule — the agent must not try. ${instructions(name)}`)
   return lines.join('\n')
+}
+
+// The same text as plan-gate.sh and impl-gate.sh hand it to the mod, the
+// command shown as /actual:override (show_override_command in lib/bootstrap.sh).
+function denyText(ids: string[], revised?: string, name = OLD_CLI) {
+  return cliDenyText(ids, revised, name).split(instructions(name)).join(instructions('/actual:override'))
 }
 
 // Full rule keys, as the CLI holds them.
@@ -88,9 +101,13 @@ function world(
     if (e.argv[1] === 'check-override') {
       const stdin = JSON.parse(e.init?.stdin ?? '{}')
       overrides.push({ argv: e.argv, prompt: stdin.prompt, stdin, env: e.init?.env })
-      const target = stdin.prompt.split(' ')[1]
-      const out = options.cli?.(stdin.prompt, e.argv) ??
-        { exitCode: 0, stdout: recorded(target === 'all' ? options.blocking ?? [] : [`doc::${target}`]) }
+      // The bare command only, as the CLI after 0.18.0 reads it: a namespaced
+      // prompt is no command of its own, so it prints and records nothing.
+      const [command, target] = String(stdin.prompt).trim().split(/\s+/)
+      const out = command !== NEW_CLI
+        ? { exitCode: 0, stdout: '' }
+        : options.cli?.(stdin.prompt, e.argv) ??
+          { exitCode: 0, stdout: recorded(target === 'all' ? options.blocking ?? [] : [`doc::${target}`]) }
       return { value: { ...out, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -152,7 +169,7 @@ test('revise: the agent reads the denial with the choice and no override command
   expect(r.isError).toBe(true)
   expect(r.text).toContain('DECISION R-AUTH-001 (MUST)')
   expect(r.text).toContain('The user chose to revise the plan')
-  expect(r.text).not.toContain('/actual-cli:override')
+  expect(r.text).not.toContain('/actual:override')
   expect(r.text).not.toContain('check-override')
   expect(w.overrides).toEqual([])
 })
@@ -167,10 +184,10 @@ test('override all: recorded through the dialog, and the plan goes on to its app
   expect(r.text).toBe('approved')
   // The agent reads the override with the approved plan.
   expect(r.context).toEqual(['The user overrode a::R-AUTH-001, b::R-SRB-001 in the override dialog.'])
-  expect(w.overrides.map(o => o.prompt)).toEqual(['/actual-cli:override all adr-wrong'])
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override all adr-wrong'])
   // Scoped to the denying gate, so `all` is what the dialog listed.
   expect(w.overrides[0].argv).toEqual(['actual', 'check-override', '--claude-hook', '--rules-dir', RULES, '--via', 'dialog', '--gate', 'plan'])
-  expect(w.overrides[0].stdin).toEqual({ hook_event_name: 'UserPromptSubmit', session_id: SESSION, prompt: '/actual-cli:override all adr-wrong' })
+  expect(w.overrides[0].stdin).toEqual({ hook_event_name: 'UserPromptSubmit', session_id: SESSION, prompt: '/override all adr-wrong' })
   expect(w.overrides[0].env).toEqual({ ACTUAL_PLUGIN_VERSION: '9.8.7' })
 })
 
@@ -178,7 +195,7 @@ test('one rule: "Override <id>" and no choice step', async ($, on) => {
   const w = world(on, { planDeny: () => denyText(['R-AUTH-001']), blocking: keys('R-AUTH-001'), answers: ['Override R-AUTH-001', 'The check misread my change'] })
   const r: any = await exitPlan($)
   expect(labels(w.asked[0])).toEqual(['Revise the plan to conform (Recommended)', 'Override R-AUTH-001'])
-  expect(w.overrides.map(o => o.prompt)).toEqual(['/actual-cli:override all misread'])
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override all misread'])
   expect(r.text).toBe('approved')
 })
 
@@ -209,7 +226,7 @@ for (const [label, code] of [
   test(`why "${label}" records the override with ${code} after the target`, async ($, on) => {
     const w = world(on, { planDeny: () => denyText(['R-AUTH-001']), blocking: keys('R-AUTH-001'), answers: ['Override R-AUTH-001', label] })
     const r: any = await exitPlan($)
-    expect(w.overrides.map(o => o.prompt)).toEqual([`/actual-cli:override all ${code}`])
+    expect(w.overrides.map(o => o.prompt)).toEqual([`/override all ${code}`])
     expect(r.text).toBe('approved')
   })
 }
@@ -217,7 +234,7 @@ for (const [label, code] of [
 test('"accepted" typed under Other is sent as typed', async ($, on) => {
   const w = world(on, { planDeny: () => denyText(['R-AUTH-001']), blocking: keys('R-AUTH-001'), answers: ['Override R-AUTH-001', 'accepted'] })
   const r: any = await exitPlan($)
-  expect(w.overrides.map(o => o.prompt)).toEqual(['/actual-cli:override all accepted'])
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override all accepted'])
   expect(r.text).toBe('approved')
 })
 
@@ -225,10 +242,10 @@ test('other words typed under Other follow the target unchanged', async ($, on) 
   const typed = 'demo token, not a real secret\nsee the README'
   const w = world(on, { planDeny: () => denyText(['R-AUTH-001']), blocking: keys('R-AUTH-001'), answers: ['Override R-AUTH-001', typed] })
   await exitPlan($)
-  expect(w.overrides.map(o => o.prompt)).toEqual([`/actual-cli:override all ${typed}`])
+  expect(w.overrides.map(o => o.prompt)).toEqual([`/override all ${typed}`])
 })
 
-test('dismissing why overrides nothing and leaves the denial as the CLI wrote it', async ($, on) => {
+test('dismissing why overrides nothing and leaves the denial as the gates relayed it', async ($, on) => {
   const deny = denyText(['R-AUTH-001', 'R-SRB-001'])
   const w = world(on, { planDeny: () => deny, blocking: keys('R-AUTH-001', 'R-SRB-001'), answers: ['Override all 2 rules', null] })
   const r: any = await exitPlan($)
@@ -250,7 +267,7 @@ test('the implementation gate asks why too, and sends the code with --gate impl'
   })
   const out: any = await $.classic.Stop({ stop_hook_active: false } as any)
   expect(w.asked[1].header).toBe('Why override')
-  expect(w.overrides.map(o => o.prompt)).toEqual(['/actual-cli:override all not-here'])
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override all not-here'])
   expect(w.overrides[0].argv.slice(-2)).toEqual(['--gate', 'impl'])
   expect(out.block).toBeUndefined()
 })
@@ -262,7 +279,7 @@ test('an answer typed under Other reaches the agent as the user\'s words', async
   expect(w.overrides).toEqual([])
 })
 
-test('a dismissed dialog leaves the denial as the CLI wrote it', async ($, on) => {
+test('a dismissed dialog leaves the denial as the gates relayed it', async ($, on) => {
   const deny = denyText(['R-AUTH-001'])
   world(on, { planDeny: () => deny, blocking: keys('R-AUTH-001'), answers: [null] })
   const r: any = await exitPlan($)
@@ -341,13 +358,37 @@ test('a deny from a CLI that cannot record an in-session override asks nothing',
   expect(w.asked).toEqual([])
 })
 
+// Both CLIs' whole sentences, as the gates relay them.
+for (const [label, name] of [["CLI 0.18.0's sentence", OLD_CLI], ["a later CLI's bare-name sentence", NEW_CLI]]) {
+  test(`${label}, relayed, raises the dialog, and revising drops its commands`, async ($, on) => {
+    expect(cliDenyText(['R-AUTH-001'], undefined, name)).toContain(instructions(name))
+    const w = world(on, {
+      planDeny: () => denyText(['R-AUTH-001'], undefined, name),
+      blocking: keys('R-AUTH-001'),
+      answers: ['Revise the plan to conform (Recommended)'],
+    })
+    const r: any = await exitPlan($)
+    expect(w.asked.length).toBe(1)
+    expect(r.text).toContain('The user chose to revise the plan')
+    expect(r.text).not.toContain('override <rule-id>')
+  })
+}
+
+test('a denial the gates did not relay raises no dialog', async ($, on) => {
+  const raw = cliDenyText(['R-AUTH-001'])
+  const w = world(on, { planDeny: () => raw, blocking: keys('R-AUTH-001') })
+  const r: any = await exitPlan($)
+  expect(r.text).toBe(raw)
+  expect(w.asked).toEqual([])
+})
+
 test('nothing governed or governance off: no dialog', async ($, on) => {
   const w = world(on, { planDeny: () => denyText(['R-AUTH-001']), blocking: keys('R-AUTH-001'), env: { ACTUAL_PLAN_GATE: 'off' } })
   await exitPlan($)
   expect(w.asked).toEqual([])
 })
 
-test('ACTUAL_OVERRIDE_DIALOG=off: no dialog, and the denial reaches the agent as the CLI wrote it', async ($, on) => {
+test('ACTUAL_OVERRIDE_DIALOG=off: no dialog, and the denial reaches the agent as the gates relayed it', async ($, on) => {
   const deny = denyText(['R-AUTH-001'])
   const block = denyText(['R-HDR-001'], 'A revised change is re-checked automatically.')
   const w = world(on, { planDeny: () => deny, stopBlock: () => block, env: { ACTUAL_OVERRIDE_DIALOG: 'off' } })
@@ -361,8 +402,8 @@ test('ACTUAL_OVERRIDE_DIALOG=off: no dialog, and the denial reaches the agent as
 
 test('ACTUAL_OVERRIDE_DIALOG=off leaves a typed override working', async ($, on) => {
   const w = world(on, { env: { ACTUAL_OVERRIDE_DIALOG: 'off' } })
-  await $.prompt.submit({ text: '/actual-cli:override R-AUTH-001', wait: false, origin: { kind: 'composer' } } as any)
-  expect(w.overrides.map(o => o.prompt)).toEqual(['/actual-cli:override R-AUTH-001'])
+  await $.prompt.submit({ text: '/actual:override R-AUTH-001', wait: false, origin: { kind: 'composer' } } as any)
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override R-AUTH-001'])
 })
 
 test('ACTUAL_OVERRIDE_DIALOG=on asks, as the default does', async ($, on) => {
@@ -390,8 +431,8 @@ test('ACTUAL_UNATTENDED=on: no dialog at either gate, even with ACTUAL_OVERRIDE_
 
 test('ACTUAL_UNATTENDED=on leaves a typed override working', async ($, on) => {
   const w = world(on, { env: { ACTUAL_UNATTENDED: 'on' } })
-  await $.prompt.submit({ text: '/actual-cli:override R-AUTH-001', wait: false, origin: { kind: 'composer' } } as any)
-  expect(w.overrides.map(o => o.prompt)).toEqual(['/actual-cli:override R-AUTH-001'])
+  await $.prompt.submit({ text: '/actual:override R-AUTH-001', wait: false, origin: { kind: 'composer' } } as any)
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override R-AUTH-001'])
 })
 
 test('ACTUAL_UNATTENDED=off asks, as the default does', async ($, on) => {
@@ -424,23 +465,69 @@ test('the implementation gate: revise keeps the turn going with the choice', asy
   })
   const out: any = await $.classic.Stop({ stop_hook_active: false } as any)
   expect(out.block).toContain('The user chose to revise the changes')
-  expect(out.block).not.toContain('/actual-cli:override')
+  expect(out.block).not.toContain('/actual:override')
 })
 
 // ── a typed override ─────────────────────────────────────────────────────────
 
 test('a typed override is recorded by the mod and its answer reaches the agent', async ($, on) => {
   const w = world(on)
-  await $.prompt.submit({ text: '/actual-cli:override R-AUTH-001 reviewed', wait: false, origin: { kind: 'composer' } } as any)
-  expect(w.overrides.map(o => o.prompt)).toEqual(['/actual-cli:override R-AUTH-001 reviewed'])
+  await $.prompt.submit({ text: '/actual:override R-AUTH-001 reviewed', wait: false, origin: { kind: 'composer' } } as any)
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override R-AUTH-001 reviewed'])
   // No --via: a CLI from before the flag still records a typed one.
   expect(w.overrides[0].argv).toEqual(['actual', 'check-override', '--claude-hook', '--rules-dir', RULES])
   expect(w.submitted.at(-1).context).toEqual(['The user overrode doc::R-AUTH-001.'])
 })
 
+test('a typed /actual:override reaches the CLI as exactly the bare /override and the same words', async ($, on) => {
+  const w = world(on)
+  await $.prompt.submit({ text: '/actual:override R-A-001 misread', wait: false, origin: { kind: 'composer' } } as any)
+  expect(w.overrides.map(o => o.stdin)).toEqual([
+    { hook_event_name: 'UserPromptSubmit', session_id: SESSION, prompt: '/override R-A-001 misread' },
+  ])
+})
+
+test("the plugin's old name typed is left alone", async ($, on) => {
+  const w = world(on)
+  await $.prompt.submit({ text: `${OLD_CLI} all`, wait: false, origin: { kind: 'composer' } } as any)
+  expect(w.overrides).toEqual([])
+  expect(w.submitted.at(-1).context ?? []).toEqual([])
+})
+
+// The CLI's reply names the command as the CLI prints it; the agent reads it as
+// the user types it, and the reason the user typed stays as it was.
+for (const name of [OLD_CLI, NEW_CLI]) {
+  test(`a typed override's reply naming ${name} reaches the agent naming /actual:override`, async ($, on) => {
+    const said = (cmd: string) =>
+      `The user overrode doc::R-AUTH-001 via ${cmd} (reason: see hooks/override-dialog.js). These rules will no longer ` +
+      `block plan-check or impl-check this session. Retry the blocked action. Do not run or type ${cmd} yourself.`
+    const reply = JSON.stringify({
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: said(name) },
+      overridden: ['doc::R-AUTH-001'],
+    })
+    const w = world(on, { cli: () => ({ exitCode: 0, stdout: reply }) })
+    await $.prompt.submit({ text: '/actual:override R-AUTH-001 see hooks/override-dialog.js', wait: false, origin: { kind: 'composer' } } as any)
+    expect(w.submitted.at(-1).context).toEqual([said('/actual:override')])
+  })
+}
+
+test('a reply giving the syntax names /actual:override in both places', async ($, on) => {
+  const w = world(on, {
+    cli: () => ({
+      exitCode: 0,
+      stdout: nothing(`The user typed ${OLD_CLI} without naming a rule. Nothing was overridden. Tell them the syntax: ${OLD_CLI} <rule-id|all> [code] [reason].`),
+    }),
+  })
+  await $.prompt.submit({ text: '/actual:override', wait: false, origin: { kind: 'composer' } } as any)
+  expect(w.overrides.map(o => o.prompt)).toEqual(['/override'])
+  expect(w.submitted.at(-1).context).toEqual([
+    'The user typed /actual:override without naming a rule. Nothing was overridden. Tell them the syntax: /actual:override <rule-id|all> [code] [reason].',
+  ])
+})
+
 test('an override a plugin submitted, or an ordinary prompt, records nothing', async ($, on) => {
   const w = world(on)
-  await $.prompt.submit({ text: '/actual-cli:override all', wait: false, origin: { kind: 'plugin', name: 'other' } } as any)
+  await $.prompt.submit({ text: '/actual:override all', wait: false, origin: { kind: 'plugin', name: 'other' } } as any)
   await $.prompt.submit({ text: 'how does an override work?', wait: false, origin: { kind: 'composer' } } as any)
   expect(w.overrides).toEqual([])
 })
@@ -460,7 +547,7 @@ test('a bare /override is still recorded', async ($, on) => {
 
 test('a CLI that cannot record a typed override: the agent is told nothing was', async ($, on) => {
   const w = world(on, { cli: () => ({ exitCode: 2, stdout: '' }) })
-  await $.prompt.submit({ text: '/actual-cli:override all', wait: false, origin: { kind: 'composer' } } as any)
+  await $.prompt.submit({ text: '/actual:override all', wait: false, origin: { kind: 'composer' } } as any)
   expect(w.submitted.at(-1).context[0]).toContain('could not record it from the session')
 })
 
@@ -479,6 +566,22 @@ test('overrideOutcome: "all" that recorded the listed keys passes with a note', 
   expect(failed.text).toContain('Not recorded: no rule matching R-A')
 })
 
+test('overrideOutcome: a failure naming the command the CLI prints reaches the agent naming /actual:override', () => {
+  const q = denialQuestion('plan', denyText(['R-A']), ['d::R-A'])!
+  const why = `The user typed ${OLD_CLI} without naming a rule. Nothing was overridden. Tell them the syntax: ${OLD_CLI} <rule-id|all> [code] [reason].`
+  const failed = overrideOutcome(q, ['all'], [JSON.parse(nothing(why))])
+  expect(failed.text).toContain(
+    'Not recorded: The user typed /actual:override without naming a rule. Nothing was overridden. Tell them the syntax: /actual:override <rule-id|all> [code] [reason].',
+  )
+  expect(failed.text).not.toContain(OLD_CLI)
+})
+
+test('cliPrompt: the typed words after the bare command', () => {
+  expect(cliPrompt('/actual:override R-A-001 misread')).toBe('/override R-A-001 misread')
+  expect(cliPrompt('  /actual:override all')).toBe('/override all')
+  expect(cliPrompt('/override all accepted')).toBe('/override all accepted')
+})
+
 test('readReason and overridePrompt: a code for a choice, typed text unchanged, nothing for blank', () => {
   expect(REASON_QUESTION.options.map(readReason)).toEqual(['misread', 'not-here', 'adr-wrong', 'adr-outdated'])
   expect(REASON_QUESTION.header.length).toBeLessThanOrEqual(12)
@@ -486,7 +589,8 @@ test('readReason and overridePrompt: a code for a choice, typed text unchanged, 
   expect(readReason('accepted')).toBe('accepted')
   expect(readReason('  in a hurry ')).toBe('  in a hurry ')
   expect(readReason('   ')).toBe('')
-  expect(overridePrompt('all', 'adr-wrong')).toBe('/actual-cli:override all adr-wrong')
-  expect(overridePrompt('all', '')).toBe('/actual-cli:override all')
-  expect(overridePrompt('all')).toBe('/actual-cli:override all')
+  expect(overridePrompt('all', 'misread')).toBe('/override all misread')
+  expect(overridePrompt('all', 'adr-wrong')).toBe('/override all adr-wrong')
+  expect(overridePrompt('all', '')).toBe('/override all')
+  expect(overridePrompt('all')).toBe('/override all')
 })

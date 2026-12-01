@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'hooks/**'
+      - '.claude-plugin/marketplace.json'
       - '.claude-plugin/plugin.json'
       - '.codex-plugin/plugin.json'
       - '.github/workflows/hooks.yml'

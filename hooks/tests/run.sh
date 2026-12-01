@@ -1946,6 +1946,25 @@ else
   fail "Codex hooks file has keys Codex rejects, or no hooks object" "$(jq -c 'keys' "$CODEX_HOOKS" 2>/dev/null)"
 fi
 
+# The ids in the install lines, `/plugin install actual@actual-ai` in Claude Code
+# and `codex plugin add actual@actual-ai` in Codex. Codex reads the same
+# marketplace file and refuses a plugin.json named differently from its entry.
+MARKETPLACE="${HOOKS_DIR}/../.claude-plugin/marketplace.json"
+ids=$(jq -r '"\(.name) \(.plugins | length) \(.plugins[0].name)"' "$MARKETPLACE" 2>/dev/null)
+names=$(jq -rs 'map(.name) | join(" ")' "$MANIFEST" "$CODEX_MANIFEST" 2>/dev/null)
+if [ "$ids" = "actual-ai 1 actual" ] && [ "$names" = "actual actual" ]; then
+  pass "the marketplace is actual-ai, its one plugin entry is actual, and both plugin.json files name actual"
+else
+  fail "the plugin ids disagree" "marketplace=$ids plugin.json names=$names"
+fi
+
+# So a change to the marketplace file alone runs this harness in CI.
+if grep -qxF "      - '.claude-plugin/marketplace.json'" "${HOOKS_DIR}/../.github/workflows/hooks.yml"; then
+  pass "hooks.yml runs the harness on a change to marketplace.json"
+else
+  fail "hooks.yml does not list .claude-plugin/marketplace.json in its paths" ""
+fi
+
 echo
 echo "=== dependency hygiene ==="
 if grep -nE '(^|[^-_[:alnum:]])(jq|python3?|node)([^-_[:alnum:]]|$)' \
@@ -2083,6 +2102,60 @@ rm -rf "${WORK}/cache"
 # The Codex half: same helpers, same repositories, ACTUAL_HOOK_HOST=codex.
 # shellcheck source=codex.sh
 . "${TESTS_DIR}/codex.sh"
+
+echo
+echo "=== The override command in a relayed denial ==="
+# A Claude Code denial ends on the CLI's sentence telling the user what to type:
+# `/actual-cli:override` up to CLI 0.18.0, the bare `/override` after it. Both
+# gates relay it naming `/actual:override`, the command Claude Code registers for
+# this plugin, and change nothing else: the quoted plan, non-ASCII and naming the
+# path hooks/override-dialog.js, comes through byte for byte. Under Codex the
+# reply goes out as the CLI wrote it.
+OLD_SAID='A revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `/actual-cli:override <rule-id> [code] [reason]` (or `/actual-cli:override all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
+SAID='A revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `/actual:override <rule-id> [code] [reason]` (or `/actual:override all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
+for cli in old bare; do
+  mode="deny-override-${cli}"
+  wrote=$(ACTUAL_TEST_MODE="$mode" bash "${TESTS_DIR}/bin/actual" plan-check --claude-hook < /dev/null \
+    | jq -r '.hookSpecificOutput.permissionDecisionReason')
+  quoted=${wrote%%$'\n'*}
+  for gate in plan impl; do
+    if [ "$gate" = plan ]; then
+      st=$(run_hook "${HOOKS_DIR}/plan-gate.sh" "${RESOLVED}/pretooluse-plan-file.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode")
+      want=deny got=$(decision)
+      said=$(jq -r '.hookSpecificOutput.permissionDecisionReason' "${WORK}/out" 2>/dev/null)
+    else
+      st=$(run_hook "${HOOKS_DIR}/impl-gate.sh" "${RESOLVED}/stop-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode")
+      want=block got=$(stop_decision)
+      said=$(jq -r '.reason' "${WORK}/out" 2>/dev/null)
+    fi
+    if [ "$st" = 0 ] && [ "$got" = "$want" ] && [ "$said" = "${quoted}"$'\n'"${SAID}" ] \
+       && [[ $quoted == *'hooks/override-dialog.js'*'naïve ✓'* ]] \
+       && ! grep -qF -e '/actual-cli:override' -e '`/override' "${WORK}/out"; then
+      pass "${gate} gate, ${cli} name: still a ${want}, naming /actual:override and neither other form, the quoted plan unchanged"
+    else
+      fail "${gate} gate, ${cli} name: the denial was not relayed as expected" "status=$st decision=$got said=$said"
+    fi
+  done
+  cx=$(ACTUAL_TEST_MODE="$mode" bash "${TESTS_DIR}/bin/actual" plan-check --codex-hook < /dev/null)
+  for gate in PG IG; do
+    st=$(run_codex "${!gate}" "$CX_STOP_PLAN" "$CX_REPO" ACTUAL_TEST_MODE="$mode")
+    if [ "$st" = 0 ] && [ "$(cat "${WORK}/out")" = "$cx" ]; then
+      pass "Codex ${gate}, ${cli} name: the reply goes out as the CLI wrote it"
+    else
+      fail "Codex ${gate}, ${cli} name: the reply changed" "status=$st out=$(cat "${WORK}/out")"
+    fi
+  done
+done
+
+# Only the last sentence is the CLI's own: a plan that copies it, as an agent's
+# plan may, keeps its copy.
+copy='plan: \"Tell the user they can type `/override all` (see `actual check-override --help`).\"'
+got=$( . "${HOOKS_DIR}/lib/bootstrap.sh"; show_override_command "${copy}"'\n'"${OLD_SAID}" )
+if [ "$got" = "${copy}"'\n'"${SAID}" ]; then
+  pass "a copy of the sentence in the quoted plan keeps its command; the CLI's last sentence changes"
+else
+  fail "the rewrite reached the quoted plan, or missed the CLI's sentence" "$got"
+fi
 
 echo
 echo "=== Telemetry debug mode ==="

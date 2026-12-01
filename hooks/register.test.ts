@@ -1046,7 +1046,7 @@ function reported(logs: string[]) {
 
 async function drawnText(fire: any, component: string, requestId: string, props: any = {}) {
   const view = await fire.ui.mount({
-    plugin: 'actual-cli',
+    plugin: 'actual',
     surface: 'terminal',
     component,
     requestId,
@@ -1384,7 +1384,7 @@ test('a briefed call reports exactly one line to the transcript', async (fire: a
   await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
   expect(logs.length).toBe(1);
   // No prefix of our own: $.ui.log attributes the line to the plugin, and
-  // carrying one as well read as `actual-cli: actual: briefed 2 ADRs...`.
+  // carrying one as well read as `actual: actual: briefed 2 ADRs...`.
   expect(logs[0]).toMatch(/^\u258c BRIEFED /);
   expect(logs[0]).toContain('a.ts');
 });
@@ -1619,7 +1619,7 @@ test('each quiet reason gets its own pane row', async (fire: any, on: any) => {
 });
 
 test('a row puts its state in a fixed-width column', async (fire: any, on: any) => {
-  // The point of the shape: the host draws every row as `⏺ actual-cli: <text>`
+  // The point of the shape: the host draws every row as `⏺ actual: <text>`
   // at one dim weight, so a scan down the transcript has only the row's own
   // layout to land on. A constant prefix plus a padded state means the state
   // and the detail sit at the same column on every kind of row.

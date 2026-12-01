@@ -63,7 +63,7 @@ release.
 | `actual rules select` | Select the rule documents that govern a plan, or a path with no plan | `[PLAN]...`, `--file <path>` (repeatable), `--repo <path>`, `--limit` (default 10), `--min-score`, `--by-adr` |
 | `actual rules brief` | The rules governing one file, as briefing delivers them | `--file <path>`, `--repo <path>`, `--rules-dir <dir>`, `--limit`, `--rules-per-decision`, `--max-chars`, `--min-score`; `--claude-hook` is the hooks' mode |
 | `actual rules index` | Build or refresh the scope index the checks and `rules select` prefilter with | `[PATH]`, `--rebuild`, `--clear`, `--json` |
-| `actual check-override` | A human explicitly clears a rule that `plan-check` or `impl-check` denied for a session. From inside the session the user picks an override in the dialog a denial raises, or types `/actual-cli:override <rule-id\|all> [code] [reason]` (a bare `/override` is an unknown command in Claude Code); the plugin's mod records either through `--claude-hook`, which refuses any process carrying `CLAUDECODE`, as every agent command does. The agent never invokes it. From a terminal it refuses to run non-interactively. `plan-check-override` still works as a backward-compatible alias | `--session <id>`, `--rule <doc-slug>::<rule-id>` (repeatable) — required unless `--claude-hook`; `--reason "<text>"` required through v0.12.0, optional in later builds (verify with `actual check-override --help`); `--reason-code <code>` (0.14.0 or later) sets the code, one of `misread`, `not-here`, `adr-wrong`, `adr-outdated` or `accepted`, and a `--reason` without it is stored as `other`; `--repo`/`--rules-dir` optional, defaulting to the current directory |
+| `actual check-override` | A human explicitly clears a rule that `plan-check` or `impl-check` denied for a session. From inside the session the user picks an override in the dialog a denial raises, or types `/actual:override <rule-id\|all> [code] [reason]` (a bare `/override` is an unknown command in Claude Code); the plugin's mod records either through `--claude-hook`, which refuses any process carrying `CLAUDECODE`, as every agent command does. The agent never invokes it. From a terminal it refuses to run non-interactively. `plan-check-override` still works as a backward-compatible alias | `--session <id>`, `--rule <doc-slug>::<rule-id>` (repeatable) — required unless `--claude-hook`; `--reason "<text>"` required through v0.12.0, optional in later builds (verify with `actual check-override --help`); `--reason-code <code>` (0.14.0 or later) sets the code, one of `misread`, `not-here`, `adr-wrong`, `adr-outdated` or `accepted`, and a `--reason` without it is stored as `other`; `--repo`/`--rules-dir` optional, defaulting to the current directory |
 | `actual adr discover` | Sort every ADR under `docs/adr/` by state: synced by Actual AI, managed by the CLI, stale, or written elsewhere and not yet governing. See ADRs Written Outside Actual | `--json`, `--no-cloud`, `--root <path>` |
 | `actual adr normalize` | Convert ADRs written elsewhere to Actual's format and write their `.actual/rules/` files, or re-index stale ones | `[FILE]...` or `--all`, `--dry-run`, `--extracted <json>`, `--answers <json>`, `--yes`, `--no-model`, `--legacy`, `--rename`, `--push`, `--json` |
 | `actual login` | Sign in to Actual AI (browser OAuth) | `--org <id>`, `--api-url <url>`, `--no-browser` |
@@ -381,7 +381,7 @@ conditions:
 - **The revision loop's own escape valves are additional, deliberate fail-open
   paths, not enforcement**: the round limit stops blocking a persistently
   unresolved rule specifically so the hook does not get uninstalled, and a human
-  can type `/actual-cli:override` in the session (`actual override` in Codex, or
+  can type `/actual:override` in the session (`actual override` in Codex, or
   run `actual check-override` from a terminal) to wave a specific rule through
   outright.
   An override recorded against a session clears that rule for both `plan-check` and
@@ -539,7 +539,7 @@ place that distinction is applied.
 | `ACTUAL_TURN_START_LOG` | Path of a file `turn-start.sh` appends the CLI's output, stderr and exit status to, for diagnosing a turn-start record that is never written. Unset by default, which keeps the hook fully silent; set, the hook is still silent on stdout and stderr |
 | `ACTUAL_IMPL_CHECK_MAX_ROUNDS` | Override `impl-check --claude-hook`'s round limit (default 3) |
 | `ACTUAL_GATE_RANK=off` | Make `plan-gate.sh` and `impl-gate.sh` pass `--no-rank`, so the CLI selects the rules to judge with its first pass alone. By default a CLI that ranks in a hook scores the candidate rules with the configured runner before its judge, whenever its first pass finds more than it judges, within 35 seconds; this saves that call's time and model quota at the cost of selecting less precisely |
-| `ACTUAL_OVERRIDE_DIALOG=off` | Stop the mod asking the user how to handle a `plan-check` or `impl-check` denial: the agent reads the denial as the CLI wrote it and revises on its own. A typed `/actual-cli:override` still works. In Codex, it stops the gates passing `--codex-ask`, so a conflict sends the agent back instead of ending the turn; a typed `actual override` still works. On by default; `=on` forces it on over the `overrideDialog` row, except in unattended mode, which always turns it off |
+| `ACTUAL_OVERRIDE_DIALOG=off` | Stop the mod asking the user how to handle a `plan-check` or `impl-check` denial: the agent reads the denial as the CLI wrote it and revises on its own. A typed `/actual:override` still works. In Codex, it stops the gates passing `--codex-ask`, so a conflict sends the agent back instead of ending the turn; a typed `actual override` still works. On by default; `=on` forces it on over the `overrideDialog` row, except in unattended mode, which always turns it off |
 | `ACTUAL_CODEX_PICKER=off` | Codex only: keep the gates from passing `--codex-picker`, so a conflict always ends the turn with the typed choices, even where the agent could show a picker |
 | `ACTUAL_UNATTENDED=on` | Unattended mode, for an agent nobody is watching: `plan-approval.sh` approves every plan that reaches Claude Code's plan dialog, which is a plan `plan-gate.sh` passed or could not check, in any repository; the mod's denial dialog is off whatever `ACTUAL_OVERRIDE_DIALOG` says. In Codex it leaves out `--codex-ask` the same way, so a conflict sends the agent back rather than waiting for someone. Off by default; `=off` forces it off over the `unattended` row. Never set it where a person reviews plans |
 | `ACTUAL_ADR_REFRESH=off` | Turn off the ADR refresh step alone: no hook runs `actual adr refresh`, so the checks and briefing read `.actual/rules/` as it stands, as a run of the checks from a terminal does. On by default |
@@ -773,11 +773,11 @@ repo.
   - **"The user overrode … in the override dialog"**: those rules no longer
     block this session. If others still block, revise for those.
   - **"The user answered the override dialog: …"**: act on their words.
-  - A denial still naming `/actual-cli:override` means the dialog was dismissed
+  - A denial still naming `/actual:override` means the dialog was dismissed
     or could not be shown: relay the denial, revise if you can, and tell the
     user they can type the command.
 
-  The user can also type `/actual-cli:override <rule-id|all> [code] [reason]`
+  The user can also type `/actual:override <rule-id|all> [code] [reason]`
   as a message at any time. The code is one of the five above, and both it and
   the reason are optional; a reason that starts with no code is stored as
   `other`. Always give the user that full
@@ -788,7 +788,7 @@ repo.
   through `actual check-override --claude-hook`, which refuses any process
   carrying `CLAUDECODE` — every agent shell command and every settings hook —
   so only the mod's own spawn records. **If the user asks to override a rule,
-  tell them to pick it in the dialog or type `/actual-cli:override` themselves;
+  tell them to pick it in the dialog or type `/actual:override` themselves;
   never type it or run `actual check-override` on their behalf, and do not
   suggest an override as a way past a denial you could fix by revising.** The
   same override can still be

@@ -121,7 +121,7 @@ const BAND = { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 80,
 // count has to redraw it: a render answer is cached until the mod invalidates.
 // `read` is the band's text as a person reads it, one line per row.
 async function mountBand($: any, props: Partial<typeof BAND> = {}, surface: 'terminal' | 'desktop' = 'terminal') {
-  const view = await $.ui.mount({ plugin: 'actual-cli', surface, component: 'AbovePrompt', props: { ...BAND, ...props } })
+  const view = await $.ui.mount({ plugin: 'actual', surface, component: 'AbovePrompt', props: { ...BAND, ...props } })
   return {
     read: async () => ((await view.findAll({ type: 'Text' })) as { text: string }[]).map(t => t.text).join('\n'),
     unmount: () => view.unmount(),

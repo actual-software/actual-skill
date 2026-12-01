@@ -7,13 +7,13 @@ The plugin brings the plan and change checks, rule briefing and in-session overr
 Step 1 — add this repo as a marketplace:
 
 ```
-/plugin marketplace add actual-software/actual-skill
+/plugin marketplace add actual-software/actual-plugin
 ```
 
 Step 2 — install the plugin:
 
 ```
-/plugin install actual-cli@actual-cli-skills
+/plugin install actual@actual-ai
 ```
 
 Step 3 — reload plugins so Claude Code CLI loads the newly installed plugin:
@@ -45,8 +45,8 @@ Then I'll verify it with `actual --version`.
 Add this repository as a plugin marketplace, then install the plugin:
 
 ```bash
-codex plugin marketplace add actual-software/actual-skill
-codex plugin add actual-cli@actual-cli-skills
+codex plugin marketplace add actual-software/actual-plugin
+codex plugin add actual@actual-ai
 actual self-update
 actual plugin update
 ```
@@ -59,7 +59,7 @@ Codex has no equivalent of Claude Code's plan-approval step for the plan check t
 
 When a thread starts, the CLI checks for a new version of itself and the plugin, waiting at most 20 seconds, and the new version runs from the next thread. A plugin update asks you to trust the hooks again only when it changes the hooks themselves; the changelog says when. To update by hand, run `actual plugin update`. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn the update off.
 
-To remove the plugin, run `codex plugin remove actual-cli@actual-cli-skills`, then delete the entries in `~/.codex/hooks.json` whose command contains `.actualai/actual/codex-plugin/current`. Until you do, the hooks keep running.
+To remove the plugin, run `codex plugin remove actual@actual-ai`, then delete the entries in `~/.codex/hooks.json` whose command contains `.actualai/actual/codex-plugin/current`. Until you do, the hooks keep running.
 
 This plugin can't be listed in Codex's public plugin directory, because OpenAI doesn't list plugins that carry hooks there ([Build plugins](https://developers.openai.com/plugins/build), "Bundled MCP servers and lifecycle hooks"). If you only want the skills, without governance, install them on their own as below.
 
@@ -70,7 +70,7 @@ These install the plugin's skills, `actual`, `adr-draft` and `adr-bootstrap`, wi
 ### skills.sh (any agent)
 
 ```bash
-npx skills add actual-software/actual-skill
+npx skills add actual-software/actual-plugin
 ```
 
 This installs the `actual`, `adr-draft` and `adr-bootstrap` skills into the agents you pick.
@@ -78,7 +78,7 @@ This installs the `actual`, `adr-draft` and `adr-bootstrap` skills into the agen
 ### Codex
 
 ```
-$skill-installer install the actual skill from actual-software/actual-skill
+$skill-installer install the actual skill from actual-software/actual-plugin
 ```
 
 On first use, the actual skill will offer to install the `actual` CLI if it is not already on your `PATH`. For example:
@@ -95,43 +95,43 @@ Then I'll verify it with `actual --version`.
 
 In Codex, you can also call the skill directly by starting the prompt with `$actual`.
 
-The drafting skills install the same way, `$skill-installer install the adr-draft skill from actual-software/actual-skill` and `$skill-installer install the adr-bootstrap skill from actual-software/actual-skill`, and run with `$adr-draft` and `$adr-bootstrap`. `adr-bootstrap` creates ADRs through `adr-draft`, so install both.
+The drafting skills install the same way, `$skill-installer install the adr-draft skill from actual-software/actual-plugin` and `$skill-installer install the adr-bootstrap skill from actual-software/actual-plugin`, and run with `$adr-draft` and `$adr-bootstrap`. `adr-bootstrap` creates ADRs through `adr-draft`, so install both.
 
 ### OpenCode, Cursor or manual
 
 Clone and symlink to your global skills directory:
 
 ```bash
-git clone https://github.com/actual-software/actual-skill.git ~/.local/share/actual-skill
+git clone https://github.com/actual-software/actual-plugin.git ~/.local/share/actual-plugin
 
 # For OpenCode
-ln -s ~/.local/share/actual-skill/skills/actual ~/.config/opencode/skills/actual
+ln -s ~/.local/share/actual-plugin/skills/actual ~/.config/opencode/skills/actual
 
 # For Cursor
-ln -s ~/.local/share/actual-skill/skills/actual ~/.cursor/skills/actual
+ln -s ~/.local/share/actual-plugin/skills/actual ~/.cursor/skills/actual
 
 # For Claude Code (alternative to marketplace)
-ln -s ~/.local/share/actual-skill/skills/actual ~/.claude/skills/actual
+ln -s ~/.local/share/actual-plugin/skills/actual ~/.claude/skills/actual
 
 # For Codex (alternative to $skill-installer)
-ln -s ~/.local/share/actual-skill/skills/actual ~/.agents/skills/actual
+ln -s ~/.local/share/actual-plugin/skills/actual ~/.agents/skills/actual
 ```
 
-Link `skills/adr-draft` and `skills/adr-bootstrap` beside it the same way for the drafting skills, for example `ln -s ~/.local/share/actual-skill/skills/adr-draft ~/.claude/skills/adr-draft` and `ln -s ~/.local/share/actual-skill/skills/adr-bootstrap ~/.claude/skills/adr-bootstrap`.
+Link `skills/adr-draft` and `skills/adr-bootstrap` beside it the same way for the drafting skills, for example `ln -s ~/.local/share/actual-plugin/skills/adr-draft ~/.claude/skills/adr-draft` and `ln -s ~/.local/share/actual-plugin/skills/adr-bootstrap ~/.claude/skills/adr-bootstrap`.
 
 ## Keep the Actual.AI Plugin up to date — Claude Code CLI
 
 With actual 0.19.0 or later, the CLI keeps itself and the plugin up to date for you: it checks as each new session starts, waiting at most 20 seconds, and a new plugin version loads in your next session. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn this off. You can also run `actual plugin update` yourself. Claude Code's own auto-update, below, also works without the CLI.
 
-Claude Code updates the plugin for you once auto-update is on for the `actual-cli-skills` marketplace. It's off by default for a third-party marketplace like this one, so turn it on once: run `/plugin`, open the **Marketplaces** tab, select `actual-cli-skills`, and choose **Turn on auto-update** (**Enable auto-update** in older versions of Claude Code).
+Claude Code updates the plugin for you once auto-update is on for the `actual-ai` marketplace. It's off by default for a third-party marketplace like this one, so turn it on once: run `/plugin`, open the **Marketplaces** tab, select `actual-ai`, and choose **Turn on auto-update** (**Enable auto-update** in older versions of Claude Code).
 
-The same switch in a settings file is `"autoUpdate": true` on the marketplace's `extraKnownMarketplaces` entry. In `~/.claude/settings.json`, add that line to the `actual-cli-skills` entry if one is already there, or add the whole entry:
+The same switch in a settings file is `"autoUpdate": true` on the marketplace's `extraKnownMarketplaces` entry. In `~/.claude/settings.json`, add that line to the `actual-ai` entry if one is already there, or add the whole entry:
 
 ```json
 {
   "extraKnownMarketplaces": {
-    "actual-cli-skills": {
-      "source": { "source": "github", "repo": "actual-software/actual-skill" },
+    "actual-ai": {
+      "source": { "source": "github", "repo": "actual-software/actual-plugin" },
       "autoUpdate": true
     }
   }
@@ -145,8 +145,8 @@ With auto-update on, Claude Code checks for a new version in the background, up 
 To update by hand, refresh the marketplace, then update the plugin:
 
 ```
-claude plugin marketplace update actual-cli-skills
-claude plugin update actual-cli@actual-cli-skills
+claude plugin marketplace update actual-ai
+claude plugin update actual@actual-ai
 ```
 
 Then restart Claude Code, or run `/reload-plugins` in a session that's already open. If `claude plugin update` reports that the plugin is already at the latest version, there's no newer release yet.

@@ -95,6 +95,7 @@ import {
   parseOverrideRun,
   overrideOutcome,
   isTypedOverride,
+  cliPrompt,
   typedOverrideLine,
 } from './override-dialog.js';
 
@@ -403,7 +404,7 @@ function names(files) {
 
 // A row's three columns: a state in caps, what it amounted to, then the files.
 //
-// The host draws every one of these as `⏺ actual-cli: <text>` at one dim
+// The host draws every one of these as `⏺ actual: <text>` at one dim
 // weight -- $.ui.log carries text and nothing else, no colour and no bold -- so
 // the only way to make a row findable is its shape. A bar glyph gives a column
 // of rows a left edge, and a fixed-width state in caps puts the same word in
@@ -1193,7 +1194,7 @@ async function deliverBrief($, e, result, paths, ctx) {
   // reaching a user's transcript, which is still true of `EX=true`. One
   // deliberate line per brief is the report itself.
   // $.ui.log already prefixes the plugin's name, so the line carried its own
-  // prefix twice: `actual-cli: actual: briefed 2 ADRs...`.
+  // prefix twice: `actual: actual: briefed 2 ADRs...`.
   //
   // An Edit or Write reports only what it delivered or what failed. Nearly
   // every edit is of a file already read, so its `NO CHANGE` row would be the
@@ -1430,7 +1431,7 @@ async function runOverride($, ctx, prompt, via, gate) {
 // Whether a denial raises the override dialog. On by default; the
 // `overrideDialog` userConfig row or ACTUAL_OVERRIDE_DIALOG turns it off, env
 // winning as for every other setting. Off, the agent reads the denial as the
-// CLI wrote it and revises on its own; a typed /actual-cli:override still works.
+// gates relay it and revises on its own; a typed /actual:override still works.
 // Unattended mode turns it off whatever those say, since nobody is there to
 // answer it.
 async function overrideDialogOn($, options) {
@@ -1555,16 +1556,17 @@ export function register(on, options = {}) {
     }
   });
 
-  // A typed /actual-cli:override is recorded here, not by a settings hook: the
+  // A typed /actual:override is recorded here, not by a settings hook: the
   // CLI refuses to record one from anything carrying CLAUDECODE, which a
-  // settings hook does, as an agent's shell does. What the CLI says goes to the
-  // agent with the prompt, where commands/override.md tells it what to do.
+  // settings hook does, as an agent's shell does. The CLI reads it as the bare
+  // /override. What the CLI says goes to the agent with the prompt, where
+  // commands/override.md tells it what to do.
   on('prompt.submit', async ($, e, next) => {
     if (!isTypedOverride(e)) return next(e);
     try {
       const ctx = await overrideContext($);
       if (!ctx) return next(e);
-      const line = typedOverrideLine(await runOverride($, ctx, e.text, 'prompt'));
+      const line = typedOverrideLine(await runOverride($, ctx, cliPrompt(e.text), 'prompt'));
       return next({ ...e, context: [...(e.context ?? []), line] });
     } catch {
       return next(e);

@@ -156,7 +156,8 @@ case "$status" in
         emit_pretooluse_notice \
           "Actual plan governance received a verdict it could not safely interpret (it contained an escaped character sequence or a duplicate permissionDecision key); this plan was not checked against .actual/rules/."
       elif is_deny_decision "$trimmed"; then
-        printf '%s\n' "$verdict"
+        # The command it tells the user to type, as the plugin names it.
+        printf '%s\n' "$(show_override_command "$verdict")"
       elif has_system_message "$trimmed" && ! has_permission_decision "$trimmed"; then
         # A bare notice -- partial-coverage or round-limit disclosure, for
         # example -- carries no permission decision at all, so forwarding it

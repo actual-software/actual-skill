@@ -1464,6 +1464,54 @@ emit_stop_notice_raw() {
   printf '{"systemMessage":"%s"}\n' "$1"
 }
 
+# --- The override command a denial names ---
+
+# The command as the user types it in Claude Code, which registers a plugin's
+# commands under the plugin's name.
+OVERRIDE_COMMAND='/actual:override'
+
+# Print the Claude Code verdict or reason $1 with the command the CLI's denial
+# tells the user to type shown as OVERRIDE_COMMAND. The CLI prints the bare
+# `/override` from the release after 0.18.0, a rewrite that stays, and the
+# plugin's old name `/actual-cli:override` up to 0.18.0; that branch goes in the
+# change that raises GATES_MIN_CLI_VERSION to the later release.
+#
+# Only the CLI's own sentence changes: the last "Tell the user they can type"
+# in $1, through its "(see `actual check-override --help`)." The rule lines
+# before it quote the plan or the diff, which the agent writes, and a path such
+# as hooks/override-dialog.js holds `/override`. Inside the sentence a name
+# changes only where a backquote opens it. Fixed strings, cut and joined by
+# prefix and suffix removal as in emit_with_telemetry_debug, since a
+# replacement string's quotes and `&` read differently across bash 3.2 and 5.2.
+# JSON escapes nothing in the sentence, so $1 may be the raw verdict; callers
+# pass one only after the allowlist above has accepted it. C locale, as the
+# guards above run, for speed on bash 3.2: the patterns are ASCII, and the
+# plan's UTF-8 passes through byte for byte.
+show_override_command() {
+  local LC_ALL=C
+  local s="$1" start='Tell the user they can type `' end='(see `actual check-override --help`).'
+  local head rest sentence name from to out
+  head=${s%"$start"*}
+  rest=${s#"$head"}
+  if [ "$head" = "$s" ] || [ "${rest#*"$end"}" = "$rest" ]; then
+    printf '%s' "$s"
+    return 0
+  fi
+  sentence="${rest%%"$end"*}${end}"
+  rest=${rest#*"$end"}
+  for name in '/override' '/actual-cli:override'; do
+    from="\`${name} "
+    to="\`${OVERRIDE_COMMAND} "
+    out=""
+    while [ "${sentence#*"$from"}" != "$sentence" ]; do
+      out="${out}${sentence%%"$from"*}${to}"
+      sentence=${sentence#*"$from"}
+    done
+    sentence="${out}${sentence}"
+  done
+  printf '%s%s%s' "$head" "$sentence" "$rest"
+}
+
 # Classify and re-render `actual impl-check --claude-hook`'s PreToolUse-shaped
 # stdout ($1) into Stop's own JSON contract, printing the result (or nothing)
 # to stdout. Mirrors the allowlist plan-gate.sh applies inline to its own
@@ -1487,6 +1535,7 @@ render_stop_verdict() {
     elif is_deny_decision "$trimmed"; then
       reason=$(extract_json_string_field "$verdict" "permissionDecisionReason") || reason=""
       if [ -n "$reason" ]; then
+        reason=$(show_override_command "$reason")
         if has_system_message "$trimmed" \
            && message=$(extract_json_string_field "$verdict" "systemMessage") \
            && [ -n "$message" ]; then
