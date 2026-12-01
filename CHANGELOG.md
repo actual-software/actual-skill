@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.1.2] - 2026-12-01
+## [2.1.3] - 2026-12-01
 
 ### Changed
 - The plugin marketplace lists austin@actual.ai as its contact address
