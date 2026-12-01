@@ -735,6 +735,18 @@ adr_refresh_news() {
   local LC_ALL=C with_problems="${1:-}" dir f g taken report msg body="" seen=$'\n' recommends="" problems="" item
   local -a kept=()
   if dir=$(adr_refresh_news_dir "$ADR_REFRESH_ROOT"); then
+    # A report claimed by a hook that died before reading it (killed at its
+    # timeout, say) stays as .taken.<id>.<pid>. Once that process is gone it
+    # waits like any other report; kill -0 is a builtin, so this forks nothing.
+    for f in "$dir"/.taken.*; do
+      [ -e "$f" ] || continue
+      case "${f##*.}" in
+        ''|*[!0-9]*) continue ;;
+      esac
+      kill -0 "${f##*.}" 2>/dev/null && continue
+      g="${f%.*}"
+      mv -f "$f" "$dir/report.${g##*.taken.}" 2>/dev/null || true
+    done
     for f in "$dir"/report.*; do
       [ -e "$f" ] || continue
       taken="$dir/.taken.${f##*.}.$$"
@@ -811,9 +823,13 @@ EOF
 # unambiguous). A byte scan, never a parse; prints nothing and fails when the
 # field is absent or is not an array of strings.
 json_string_array_items() {
-  local LC_ALL=C key="\"$2\"" rest c i len out="" items=""
-  rest=${1#*"$key"}
-  [ "$rest" != "$1" ] || return 1
+  local LC_ALL=C key="\"$2\"" rest before c i len out="" items=""
+  # The text before the key's first occurrence, then what follows it: bash
+  # takes ${1#*"$key"} in time quadratic in the offset, seconds for a report
+  # of a few hundred kilobytes, and this suffix strip in linear time.
+  before=${1%%"$key"*}
+  [ "$before" != "$1" ] || return 1
+  rest=${1:${#before}+${#key}}
   i=0 len=${#rest}
   while [ "$i" -lt "$len" ]; do
     case "${rest:$i:1}" in
@@ -1695,12 +1711,17 @@ rank_flag() {
 # checks have ruled that out. Prints nothing and fails (exit 1) when the
 # field is absent or its value is not a terminated string.
 extract_json_string_field() {
-  local s="$1" field="$2" key rest out c i len found_colon found_quote
+  # Bytes, not characters: the quotes and backslashes it looks for are ASCII,
+  # and a substring in a UTF-8 locale walks the string from its start.
+  local LC_ALL=C s="$1" field="$2" key rest before c i len found_colon found_quote line piece tail off
+  local -a pieces
   key="\"${field}\""
 
   while :; do
-    rest="${s#*"$key"}"
-    [ "$rest" = "$s" ] && return 1
+    # Linear, unlike ${s#*"$key"}: see json_string_array_items.
+    before="${s%%"$key"*}"
+    [ "$before" = "$s" ] && return 1
+    rest="${s:${#before}+${#key}}"
     # Resume here if this occurrence is not a field, so a prefix of a longer
     # key cannot hide a later real one.
     s="$rest"
@@ -1729,24 +1750,33 @@ extract_json_string_field() {
     done
     [ "$found_quote" -eq 1 ] || continue
 
-    out=""
-    while [ "$i" -lt "$len" ]; do
-      c="${rest:$i:1}"
-      if [ "$c" = '\' ]; then
-        # A backslash always introduces a single-char escape here (\\, \", \n,
-        # \t, \r, \/, \b, \f) -- \uXXXX is excluded by the caller-side gate
-        # above -- so consume it and the next byte together, verbatim, and
-        # never test that next byte as a potential terminating quote.
-        out="${out}${c}${rest:$((i + 1)):1}"
-        i=$((i + 2))
-        continue
-      fi
-      if [ "$c" = '"' ]; then
-        printf '%s' "$out"
+    # The value ends at the first quote no backslash escapes. A JSON string
+    # holds no raw newline, so it lies within the line it starts on: split
+    # that line at its quotes once, then count backslashes at the end of each
+    # piece, so the work is linear. Walking it byte by byte with
+    # ${rest:$i:1} took 13 s on the 80 KB message of a refresh that lists
+    # hundreds of files. (A backslash always introduces a single-char escape
+    # here -- \uXXXX is excluded by the caller-side gate above -- so a quote
+    # after an odd run of backslashes is escaped, and after an even one isn't.)
+    rest="${rest:$i}"
+    IFS= read -r line <<<"$rest" || [ -n "$line" ] || return 1
+    IFS='"' read -r -a pieces <<<"$line"
+    [ "${#pieces[@]}" -gt 0 ] || pieces=("")
+    off=0
+    for piece in "${pieces[@]}"; do
+      off=$((off + ${#piece}))
+      # The line's last piece ends the line, not at a quote.
+      [ "$off" -lt "${#line}" ] || return 1
+      tail=0
+      while [ "${piece: -1}" = '\' ]; do
+        tail=$((tail + 1))
+        piece="${piece%?}"
+      done
+      if [ $((tail % 2)) = 0 ]; then
+        printf '%s' "${line:0:off}"
         return 0
       fi
-      out="${out}${c}"
-      i=$((i + 1))
+      off=$((off + 1))
     done
     return 1
   done
