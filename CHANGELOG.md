@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-01
+
 ### Added
 - `/actual-cli:adr-bootstrap sessions` (`$adr-bootstrap sessions` in Codex) proposes up to five ADRs from the decisions made in this checkout's Claude Code and Codex sessions of the last seven days, leaving out any an existing ADR covers. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions)
 
