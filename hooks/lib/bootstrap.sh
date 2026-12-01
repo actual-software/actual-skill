@@ -225,8 +225,8 @@ have_actual() {
 # The oldest CLI release this plugin supports. 0.19.0 is the first with
 # `actual update --auto`, which preflight.sh runs as a session starts, and the
 # one that writes the Codex hooks (`actual plugin update`). Raise it in the
-# change that starts relying on a newer release, along with the requirement in
-# docs/install.md. Below it, in a repository with rules, the hooks block
+# change that starts relying on a newer release, along with the requirement on
+# docs.actual.ai's Install the plugin page. Below it, in a repository with rules, the hooks block
 # (cli_block_message).
 MIN_CLI_VERSION=0.19.0
 
