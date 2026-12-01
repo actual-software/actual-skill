@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In Claude Code and Codex, with actual 0.19.0 or later, the CLI keeps itself and the plugin up to date: it checks as each new session starts, waiting at most 20 seconds, and a new plugin version loads in your next session. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn this off. [Install the plugin](https://docs.actual.ai/install-plugin)
 - In Codex you trust the plugin's hooks once; a plugin update asks again only when it changes the hooks themselves. The hooks now live in your own `~/.codex/hooks.json`, after any hooks of yours. Run `actual plugin update` once after installing or updating to this version to turn the hooks on. Until then the hooks don't run. [Install the plugin](https://docs.actual.ai/install-plugin#codex-plugin)
 
+## [2.2.1] - 2026-12-01
+
+### Changed
+- The `actual` skill's normalize steps answer the new `deciders` question as a string, and show the reason a `scope` question gives when Actual CLI found that a model's scope missed a path a policy names or reached only configuration or docs files. Needs an Actual CLI newer than 0.18.0 for those questions. See [actual adr normalize](https://docs.actual.ai/cli/adr#actual-adr-normalize)
+
 ## [2.2.0] - 2026-12-01
 
 ### Added
