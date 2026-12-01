@@ -1692,7 +1692,18 @@ export function register(on, options = {}) {
 
   // Every later start in this process: /clear, compaction, resume and fork.
   // session.start fires once per process and sees none of them.
-  on('classic.SessionStart', ($, e, next) => {
+  on('classic.SessionStart', async ($, e, next) => {
+    // A compact or clear empties the context the budget guarded, so it starts
+    // over, as preflight.sh has the CLI forget what it briefed.
+    if (e.source === 'compact' || e.source === 'clear') {
+      try {
+        const sessionId = await $.session.id();
+        spent.delete(sessionId);
+        budgetAnnounced.delete(sessionId);
+      } catch {
+        // Without a session there is no budget to start over.
+      }
+    }
     if (e.source !== 'startup') void refreshCount($, options);
     return next(e);
   });

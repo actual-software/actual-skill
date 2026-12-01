@@ -238,17 +238,22 @@ brief_off() {
   esac
 }
 
-# True when a SessionStart envelope ($1) names source "startup": a session
-# starting, rather than one resumed, cleared, compacted or forked. A substring
-# match with whitespace dropped, like is_deny_decision, so nothing parses JSON.
-# An envelope it cannot read counts as a later SessionStart, the gentler case.
-is_session_startup() {
+# True when a SessionStart envelope ($1) names source $2. A substring match with
+# whitespace dropped, like is_deny_decision, so nothing parses JSON.
+session_source_is() {
   local s="$1"
   s=${s// /}
   s=${s//$'\n'/}
   s=${s//$'\t'/}
   s=${s//$'\r'/}
-  [ "${s#*\"source\":\"startup\"}" != "$s" ]
+  [ "${s#*\"source\":\"$2\"}" != "$s" ]
+}
+
+# True when a SessionStart envelope ($1) names source "startup": a session
+# starting, rather than one resumed, cleared, compacted or forked. An envelope
+# it cannot read counts as a later SessionStart, the gentler case.
+is_session_startup() {
+  session_source_is "$1" startup
 }
 
 # True when a Stop envelope ($1) says this Stop follows one a hook forced

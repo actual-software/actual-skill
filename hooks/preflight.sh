@@ -28,10 +28,10 @@
 # restored after compaction. Each one re-reads the installed version (refresh),
 # so an upgrade is seen at the next session event.
 #
-# Codex (ACTUAL_HOOK_HOST=codex): after a compact or clear it also resets the
-# CLI's record of what this session was briefed (`rules brief
-# --codex-session-start`), which Claude Code's mod does there: the model has
-# lost that text, so the next read should brief again.
+# After a compact or clear, in either host, it also resets the CLI's record of
+# what this session was briefed and its brief budget (`rules brief
+# --claude-session-start` or `--codex-session-start`): the model has lost that
+# text, so the next read should brief again.
 
 set -uo pipefail
 
@@ -89,30 +89,30 @@ if block=$(cli_block_message "$dir" refresh); then
   exit 0
 fi
 
-# No sentence about rule briefing. One used to promise that rules are surfaced
-# on a read, which a compaction makes untrue: brief memory and the mod's budget
-# survive it, so every decision briefed before the compaction stays quiet
-# afterwards while the model has lost the text. Say it again when
-# `--claude-session-start` resets that memory.
-if is_codex_host; then
-  # Only compact and clear reset anything; the CLI ignores every other source.
-  # Silent, and bounded by this hook's own timeout like every call above.
+# A compact or clear empties the context the briefs lived in, so the CLI forgets
+# what it briefed this session and starts the session's budget over; the mod
+# resets its own budget on the same sources. The CLI ignores every other
+# source, so no other one spawns it, and a CLI without the flag fails here
+# unseen. Silent, and bounded by this hook's own timeout like every call above.
+if session_source_is "$envelope" compact || session_source_is "$envelope" clear; then
+  session_start_flag=--claude-session-start
+  is_codex_host && session_start_flag=--codex-session-start
   repo_root=$(resolve_repo_root)
   printf '%s' "$envelope" 2>/dev/null \
-    | actual rules brief --codex-session-start --repo "$repo_root" --rules-dir "$dir" >/dev/null 2>&1
+    | actual rules brief "$session_start_flag" --repo "$repo_root" --rules-dir "$dir" >/dev/null 2>&1
+fi
+
+if is_codex_host; then
   plan_clause="the plan a Plan-mode turn proposes, when that turn ends"
   # Codex shows nothing else that says the checks are on, so the user is told
   # once as a session starts or resumes, not after every compact or clear, and
   # not when both checks are switched off.
-  case "${envelope//[[:space:]]/}" in
-    *'"source":"startup"'* | *'"source":"resume"'*)
-      if ! { plan_check_off && impl_check_off; }; then
-        adrs="ADRs"
-        [ "$count" -eq 1 ] && adrs="ADR"
-        shown="Actual AI checks this repository's changes against its ${count} ${adrs}."
-      fi
-      ;;
-  esac
+  if { session_source_is "$envelope" startup || session_source_is "$envelope" resume; } \
+    && ! { plan_check_off && impl_check_off; }; then
+    adrs="ADRs"
+    [ "$count" -eq 1 ] && adrs="ADR"
+    shown="Actual AI checks this repository's changes against its ${count} ${adrs}."
+  fi
 else
   plan_clause="your implementation plan when you exit plan mode"
 fi

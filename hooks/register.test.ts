@@ -589,6 +589,34 @@ test('exhausting the budget says so once, not on every later read', async (fire:
   expect(runs.length).toBe(2);
 });
 
+test('a compact or clear starts a spent budget over, and a resume does not', async (fire: any, on: any) => {
+  // The context the budget guarded is gone, and the CLI briefs again from the
+  // same SessionStart, so a spent budget would silence exactly those briefs.
+  const runs = harness(on, {
+    cli: { exitCode: 0, stdout: reply(LONG), stderr: '' },
+    config: { maxSessionChars: 4000 },
+    sessionId: 'sess-budget-reset',
+  });
+  on('classic.SessionStart', async () => ({ value: {} }));
+
+  // Each round starts with one brief spent and no room for another.
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
+  for (const source of ['compact', 'clear']) {
+    const crossing = await fire.tool.call({ tool: 'Bash', command: 'cat src/b.ts' });
+    expect(briefed(crossing)).toContain('per-session context budget');
+
+    await fire.classic.SessionStart({ source: 'resume' });
+    expect(briefed(await fire.tool.call({ tool: 'Bash', command: 'cat src/c.ts' }))).toBe('');
+
+    await fire.classic.SessionStart({ source });
+    const after = await fire.tool.call({ tool: 'Bash', command: 'cat src/d.ts' });
+    expect(briefed(after)).toContain(LONG);
+    expect(briefed(after)).not.toContain('per-session context budget');
+  }
+  // a, then b and d each round; the read after the resume never reached the CLI.
+  expect(runs.length).toBe(5);
+});
+
 test('maxSessionChars: 0 turns briefing off without touching the gates', async (fire: any, on: any) => {
   const runs = harness(on, { config: { maxSessionChars: 0 } });
   const r = await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
