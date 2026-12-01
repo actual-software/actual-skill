@@ -21,7 +21,10 @@ A pull request that raises the version needs an approving review from a teammate
 
 ### Keep the Codex hook entries stable
 
-Codex loads no hooks from the plugin. The CLI copies each release to `~/.actualai/actual/codex-plugin/<version>/`, points `codex-plugin/current` at it, and writes the entries in [`hooks/codex-user-hooks.json`](hooks/codex-user-hooks.json) into the user's `~/.codex/hooks.json`, with `${ACTUAL_CODEX_PLUGIN}` replaced by the path of `current`. Codex trusts each of those entries by its command, timeout, matcher and position, not by the scripts behind it. So a release that changes only the scripts never asks users to trust the hooks again, and one that adds, removes or reorders an entry, or changes its command, matcher or timeout, does. Change those only when the behavior needs it, and say so in the changelog.
+Codex loads no hooks from the plugin. The CLI copies each release to `~/.actualai/actual/codex-plugin/<version>/`, points `codex-plugin/current` at it, and writes the entries in [`hooks/codex-user-hooks.json`](hooks/codex-user-hooks.json) into the user's `~/.codex/hooks.json`, with `${ACTUAL_CODEX_PLUGIN}` replaced by the path of `current`. Codex trusts each of those entries by its command, timeout, matcher and position, not by the scripts behind it. So a release that changes only the scripts never asks users to trust the hooks again, and one that adds, removes or reorders an entry, or changes its command, matcher or timeout, does. Change those only when the behavior needs it, and say so in the changelog. Two rules hold even then:
+
+- Keep the number of groups each event lists. The CLI rewrites its groups where they stand, so a template with fewer groups for an event moves the user's later groups, which Codex then asks them to trust again.
+- Keep every hook script that a released template names, at the same path. A thread that is already running keeps calling the old commands through `current` after the CLI swaps in a new version.
 
 ### Choosing the number
 

@@ -831,7 +831,7 @@ docs_adr_decision_files() {
 cli_block_message() {
   local dir="$1" cur status need="$MIN_CLI_VERSION"
   if ! have_actual; then
-    printf 'Actual needs the actual CLI. %s.' "$(install_advice)"
+    printf "Actual needs the actual CLI, and none is on this session's PATH. %s, or add the folder that holds it to the PATH your agent starts with." "$(install_advice)"
     return 0
   fi
   cur=$(installed_cli_version "${2:-}")

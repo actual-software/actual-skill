@@ -171,7 +171,7 @@ echo "=== version gate: fail closed in a repository with rules ==="
 # version refusal from the CLI itself (exit 78, actual-cli 0.19.0). Each event
 # blocks in its own shape; reads and the Codex Stop helpers stay silent.
 
-GATE_MISSING='Actual needs the actual CLI. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual".'
+GATE_MISSING='Actual needs the actual CLI, and none is on this session'\''s PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.'
 GATE_BROKEN='The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.'
 GATE_PLUGIN_VERSION=$(jq -r .version "${HOOKS_DIR}/../.claude-plugin/plugin.json")
 

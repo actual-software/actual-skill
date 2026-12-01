@@ -11,7 +11,8 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/preflight.sh",
-            "timeout": 30
+            "timeout": 30,
+            "statusMessage": "Checking for Actual updates..."
           }
         ]
       }

@@ -8,7 +8,8 @@
           {
             "type": "command",
             "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/preflight.sh",
-            "timeout": 30
+            "timeout": 30,
+            "statusMessage": "Checking for Actual updates..."
           }
         ]
       }
