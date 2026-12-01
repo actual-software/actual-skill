@@ -67,6 +67,11 @@ if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
   exit 0
 fi
 
+# The CLI's ADR refresh, so the turn's diff is judged against rule files in step
+# (lib/bootstrap.sh). Its news waits for the next prompt: Stop's channels to the
+# agent would keep the turn going.
+adr_refresh_first turn
+
 # 3. No committed rules means nothing to govern. Silent no-op -- no output at
 #    all -- so installing the plugin is invisible in unrelated repositories.
 #    Unconditional: this must fire and decide on its own regardless of
@@ -121,9 +126,11 @@ cd "$repo_root" 2>/dev/null || true
 # Codex only: end the turn on a conflict and ask the user (see codex_ask_flag).
 ask=""
 is_codex_host && ask=$(codex_ask_flag)
-# Split on purpose: codex_ask_flag prints fixed flags.
+# ACTUAL_GATE_RANK=off skips the stage-2 rank before the judge (see rank_flag).
+rank=$(rank_flag)
+# Split on purpose: codex_ask_flag and rank_flag print fixed flags.
 # shellcheck disable=SC2086
-verdict=$(printf '%s' "$payload" | actual impl-check "$(hook_flag)" $ask --rules-dir "$dir" 2>"$stderr_file")
+verdict=$(printf '%s' "$payload" | actual impl-check "$(hook_flag)" $ask $rank --rules-dir "$dir" 2>"$stderr_file")
 status=$?
 take_telemetry_debug_line "$stderr_file"
 
