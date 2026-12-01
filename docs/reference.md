@@ -55,8 +55,8 @@ The Codex plugin runs the same hook scripts against the same CLI, so the rules, 
 - **Each brief is a line, not a transcript row.** Codex shows what a hook adds to the agent's context to the agent only, so the brief itself never appears. Instead, a line such as `Actual AI: briefed 2 ADRs · 7 rules · src/auth/tokens.ts` names what each brief carried. The agent never sees it. A read that briefed nothing new shows nothing, and there is no `/rules-brief` pane. Set `ACTUAL_RULES_BRIEF_NOTICE=off` to drop the line and keep the briefing.
 - **Settings are environment variables only.** Codex has no per-plugin settings, so the `ACTUAL_*` variables above are the only way to set them.
 - **The override command is `actual override`, typed as a message.** Codex has no plugin commands, so there is no `/actual-cli:override`. An override can't come from the agent's own shell: the CLI refuses one from any process carrying Codex's `CODEX_THREAD_ID` or `CODEX_SESSION_ID`. `actual check-override` from a terminal outside Codex still works too.
-- **Each release asks you to trust the hooks again** (see [the install steps](install.md#codex-plugin)).
-- **Codex needs `actual` 0.15.0 or later.** On an older CLI the plugin blocks, as above, naming 0.15.0.
+- **You trust the hooks once.** They're added to your own `~/.codex/hooks.json`, and a plugin update asks again only when it changes the hooks themselves (see [the install steps](install.md#codex-plugin)).
+- **Codex needs `actual` 0.19.0 or later.** Its `actual plugin update` turns the hooks on. With an older CLI the hooks aren't turned on, so nothing is checked and nothing blocks.
 
 ## Session summary
 

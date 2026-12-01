@@ -9,7 +9,7 @@
 # shown, and records it as shown, so a turn that briefed nothing new says
 # nothing.
 #
-# Registered in hooks/codex-hooks.json only. Under Claude Code the mod owns the
+# Registered in hooks/codex-user-hooks.json only. Under Claude Code the mod owns the
 # line, so this exits at once there.
 #
 # Silent on every failure: no rules, no CLI, an old CLI, a crash, or any reply
@@ -19,7 +19,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 

@@ -18,7 +18,6 @@
     "coding-agents"
   ],
   "skills": "./skills/",
-  "hooks": "./hooks/codex-hooks.json",
   "interface": {
     "displayName": "Actual.AI Plugin",
     "shortDescription": "Add architecture guidance to coding agents.",

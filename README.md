@@ -54,16 +54,18 @@ In Claude Code, the Actual.AI Plugin checks your coding agent's work against the
 
 From then on, every plan and every turn in that repository is checked against those decisions.
 
-To install the plugin in Codex, add this repository as a marketplace and install the plugin from it, then trust its hooks in `/hooks`:
+To install the plugin in Codex, add this repository as a marketplace, install the plugin from it, and turn its hooks on with `actual plugin update` (actual 0.19.0 or later). Your next Codex thread asks you to trust the hooks once:
 
 ```bash
 codex plugin marketplace add actual-software/actual-skill
 codex plugin add actual-cli@actual-cli-skills
+actual self-update
+actual plugin update
 ```
 
 [Codex plugin](docs/install.md#codex-plugin) has the details.
 
-With actual 0.18.0 or later, the CLI keeps the plugin up to date in Claude Code: when a session starts in a repository with rules, it checks for a new plugin version in the background, at most once a day. In Codex, update it yourself with `actual plugin update` or `codex plugin marketplace upgrade actual-cli-skills`, then trust the updated hooks in your next thread. In a repository with rules, a CLI that is missing or too old for the plugin stops the session's prompts with what to install or run.
+With actual 0.19.0 or later, the CLI keeps itself and the plugin up to date: it checks as each new session starts, waiting at most 20 seconds, and a new plugin version loads in your next session. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn this off. In Codex a plugin update asks you to trust the hooks again only when it changes the hooks themselves. In a repository with rules, a CLI that is missing or too old for the plugin stops the session's prompts with what to install or run; in Codex that needs the hooks turned on, as above.
 
 `npx skills add actual-software/actual-skill` installs the skills alone, without the checks, in Claude Code or another agent.
 

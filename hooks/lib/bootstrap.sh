@@ -24,7 +24,7 @@ set -uo pipefail
 # --- Host: Claude Code or Codex ---
 #
 # The same scripts serve both agents. hooks/hooks.json (Claude Code) runs them
-# as they are; hooks/codex-hooks.json (Codex) runs every one with
+# as they are; hooks/codex-user-hooks.json (Codex) runs every one with
 # ACTUAL_HOOK_HOST=codex. Unset, or any other value, is Claude Code, so nothing
 # about the Claude Code path depends on this variable being set. What differs
 # under Codex, all of it decided by the helpers below:
@@ -232,6 +232,11 @@ MIN_CLI_VERSION=0.8.0
 # Seconds each `actual --version` a hook makes may take: the budget the mod
 # gives each of its own spawns (SPAWN_TIMEOUT_MS in register.js).
 CLI_CALL_TIMEOUT=2
+
+# Seconds preflight.sh waits for `actual update --auto` as a session starts.
+# The CLI keeps to a 20-second budget of its own; the rest of the hook (the
+# refresh, the version check) must still fit in its 30-second timeout.
+UPDATE_CALL_TIMEOUT=22
 
 # The exit status actual-cli uses for a version refusal: this CLI is below the
 # supported minimum, or the plugin that called it is. Only this status is a

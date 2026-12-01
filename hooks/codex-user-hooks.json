@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/preflight.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/preflight.sh",
             "timeout": 30
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/turn-start.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/turn-start.sh",
             "timeout": 10
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/rules-brief.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/rules-brief.sh",
             "timeout": 3
           }
         ]
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/rules-brief.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/rules-brief.sh",
             "timeout": 3
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/gate-answer.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/gate-answer.sh",
             "timeout": 10
           }
         ]
@@ -63,19 +63,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/plan-gate.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/plan-gate.sh",
             "timeout": 200,
             "statusMessage": "Checking plan against architecture rules..."
           },
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/impl-gate.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/impl-gate.sh",
             "timeout": 200,
             "statusMessage": "Checking implementation against architecture rules..."
           },
           {
             "type": "command",
-            "command": "ACTUAL_HOOK_HOST=codex \"${PLUGIN_ROOT}\"/hooks/session-summary.sh",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/session-summary.sh",
             "timeout": 5
           }
         ]

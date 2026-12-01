@@ -129,15 +129,15 @@
 #                        "<ACTUAL_PLUGIN_VERSION or -> <argv>" to, so tests can
 #                        see every call carried the plugin's version.
 #   ACTUAL_TEST_REFUSE   cli, plugin or silent (exit 78, nothing on stderr): the
-#                        version gate actual-cli 0.18.0 adds.
+#                        version gate actual-cli 0.19.0 adds.
 #                        Every call except the exempt ones (--version, version,
-#                        help, self-update, plugin update) prints the CLI's
+#                        help, self-update, update) prints the CLI's
 #                        one-line refusal on stderr, nothing on stdout, and
 #                        exits 78. ACTUAL_TEST_REFUSE_WARN=1 logs a warning
 #                        line before it, as the CLI's tracing may.
 #
-# `actual plugin update ...` records its argv to $ACTUAL_TEST_CAPTURE.plugin-update
-# (one line per call, appended) and exits 0 at once, as --background does.
+# `actual update ...` records its argv to $ACTUAL_TEST_CAPTURE.update (one line
+# per call, appended) and exits 0 at once, as a CLI with nothing to update does.
 
 set -uo pipefail
 
@@ -150,8 +150,8 @@ if [ -n "${ACTUAL_TEST_PLUGIN_VERSIONS:-}" ]; then
   printf '%s %s\n' "${ACTUAL_PLUGIN_VERSION:--}" "$*" >> "$ACTUAL_TEST_PLUGIN_VERSIONS"
 fi
 
-if [ "${1:-}" = "plugin" ] && [ "${2:-}" = "update" ]; then
-  [ -n "${ACTUAL_TEST_CAPTURE:-}" ] && printf '%s\n' "$*" >> "${ACTUAL_TEST_CAPTURE}.plugin-update"
+if [ "${1:-}" = "update" ]; then
+  [ -n "${ACTUAL_TEST_CAPTURE:-}" ] && printf '%s\n' "$*" >> "${ACTUAL_TEST_CAPTURE}.update"
   exit 0
 fi
 
@@ -163,7 +163,7 @@ if [ -n "${ACTUAL_TEST_REFUSE:-}" ]; then
       [ -n "${ACTUAL_TEST_REFUSE_WARN:-}" ] && printf '2026-11-29T10:00:00Z  WARN actual::config: ignoring an unknown key\n\n' >&2
       case "$ACTUAL_TEST_REFUSE" in
         silent) ;;
-        plugin) echo "Your Actual plugin ${ACTUAL_PLUGIN_VERSION:-} is too old for actual 0.18.0. Run \"actual plugin update\", then restart Claude Code." >&2 ;;
+        plugin) echo "Your Actual plugin ${ACTUAL_PLUGIN_VERSION:-} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code." >&2 ;;
         *) echo "actual ${ACTUAL_TEST_VERSION:-0.17.0} is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again." >&2 ;;
       esac
       exit 78 ;;

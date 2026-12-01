@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 # preflight.sh - SessionStart hook: CLI bootstrap preflight.
 #
-# The CLI's ADR refresh runs first, as in every hook but session-end.sh
+# When a session starts, in any repository, the CLI first brings itself and
+# this plugin up to date (`actual update --auto --agent <host> --budget 20`),
+# so the session runs on the latest of both. The CLI does nothing when it is
+# current, offline, under CI, root, or inside one of its own subprocesses, and
+# returns within its budget either way; the watchdog below stops one that
+# does not (UPDATE_CALL_TIMEOUT), inside the hook's 30-second timeout. A CLI without the subcommand
+# exits at once. Under Codex the plugin's hooks are user-level entries the CLI
+# writes from hooks/codex-user-hooks.json, pointed at its own copy of the
+# plugin, so an update never asks the user to trust them again.
+#
+# The CLI's ADR refresh runs next, as in every hook but session-end.sh
 # (lib/bootstrap.sh, adr_refresh_step), and this hook hands the agent its news,
 # any news the other hooks kept, and the problems a person can act on. Past
 # that it is silent in a repository without rules, apart from one offer at a
 # pause where docs/adr/ holds decisions that no rule file carries yet
 # (docs_adr_without_rules_notice).
 #
-# With rules, three things, none of which waits on the network:
-#   - When a Claude Code session starts, `actual plugin update --background`
-#     is launched and left running: the CLI keeps this plugin up to date, at
-#     most once a day, and never prints anything. A CLI without the subcommand
-#     exits at once, as unseen. Never under Codex: an update there turns the
-#     hooks off until the user trusts them again in /hooks, and replaces the
-#     plugin directory the running session's own hooks are read from.
+# With rules, two things, neither of which waits on the network:
 #   - A CLI that is missing, cannot run, or is older than this plugin needs
 #     (cli_block_message) is shown to the user, who cannot work here until it
 #     is fixed: turn-start.sh blocks the first prompt with the same message.
@@ -31,7 +35,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
@@ -44,7 +48,14 @@ if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
   exit 0
 fi
 
-# The refresh runs first, so the count below takes in any rule file it just
+# Before the refresh and the version check below, so both see the updated CLI.
+if have_actual && is_session_startup "$envelope"; then
+  host=claude
+  is_codex_host && host=codex
+  run_actual_within "$UPDATE_CALL_TIMEOUT" /dev/null update --auto --agent "$host" --budget 20 >/dev/null
+fi
+
+# The refresh runs before the count, so the count below takes in any rule file it just
 # wrote. `recheck` asks a CLI again that the cache says has no refresh, once a
 # session, as the version is read afresh below.
 adr_refresh_step turn recheck
@@ -67,10 +78,6 @@ if [ "$count" -eq 0 ]; then
     emit_sessionstart_context "$notice" "$news"
   fi
   exit 0
-fi
-
-if have_actual && is_session_startup "$envelope" && ! is_codex_host; then
-  actual plugin update --background --agent claude </dev/null >/dev/null 2>&1 &
 fi
 
 # The block is shown to the user, and the refresh's news waits on disk for the

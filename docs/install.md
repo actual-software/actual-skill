@@ -47,19 +47,17 @@ Add this repository as a plugin marketplace, then install the plugin:
 ```bash
 codex plugin marketplace add actual-software/actual-skill
 codex plugin add actual-cli@actual-cli-skills
+actual self-update
+actual plugin update
 ```
 
-The plugin brings the `actual`, `adr-draft` and `adr-bootstrap` skills and the governance hooks. Codex runs a plugin's hooks only once you trust them, so open `/hooks` in the CLI (or **Settings → Hooks** in the app), review the plugin's hooks and trust them. Codex records that trust against the plugin's content, so after each update the hooks show as modified and stay off until you review them again.
+The plugin brings the `actual`, `adr-draft` and `adr-bootstrap` skills, and `actual plugin update` (actual 0.19.0 or later) turns on its governance hooks. Your next Codex thread asks you to review them once: choose **Trust all and continue**, or trust them in `/hooks` (**Settings → Hooks** in the app). Until you trust them, the hooks don't run. They're added to your own `~/.codex/hooks.json`, after any hooks of yours, which stay as they are.
 
 Codex has no equivalent of Claude Code's plan-approval step for the plan check to run before, so it checks a plan when the turn that proposes it ends. You see the first draft of a plan that conflicts with your rules, and then you choose whether the agent revises it or you override the rule (see [Governance in Codex](reference.md#governance-in-codex)). Claude Code blocks a conflicting plan before you see it.
 
-The plugin doesn't update itself in Codex, so an update never turns its hooks off behind your back. To update it, run `actual plugin update` (actual 0.18.0 or later), or refresh the marketplace, which installs the new version:
+When a thread starts, the CLI checks for a new version of itself and the plugin, waiting at most 20 seconds, and the new version runs from the next thread. A plugin update asks you to trust the hooks again only when it changes the hooks themselves; the changelog says when. To update by hand, run `actual plugin update`. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn the update off.
 
-```bash
-codex plugin marketplace upgrade actual-cli-skills
-```
-
-The new version loads in your next Codex thread, which asks you to review its hooks: choose **Trust all and continue**, or review them in `/hooks`. Until you trust them, the hooks don't run. A marketplace added from a local folder rather than from GitHub isn't refreshed this way; run `codex plugin add actual-cli@actual-cli-skills` after updating the folder.
+To remove the plugin, run `codex plugin remove actual-cli@actual-cli-skills`, then delete the entries in `~/.codex/hooks.json` whose command contains `.actualai/actual/codex-plugin/current`. Until you do, the hooks keep running.
 
 This plugin can't be listed in Codex's public plugin directory, because OpenAI doesn't list plugins that carry hooks there ([Build plugins](https://developers.openai.com/plugins/build), "Bundled MCP servers and lifecycle hooks"). If you only want the skills, without governance, install them on their own as below.
 
@@ -121,7 +119,7 @@ Link `skills/adr-draft` and `skills/adr-bootstrap` beside it the same way for th
 
 ## Keep the Actual.AI Plugin up to date — Claude Code CLI
 
-With actual 0.18.0 or later, the CLI keeps the plugin up to date for you: when a session starts in a repository with rules, it checks for a new plugin version in the background, at most once a day, and the new version loads in your next session. You can also run `actual plugin update` yourself. Claude Code's own auto-update, below, covers the sessions in other repositories.
+With actual 0.19.0 or later, the CLI keeps itself and the plugin up to date for you: it checks as each new session starts, waiting at most 20 seconds, and a new plugin version loads in your next session. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn this off. You can also run `actual plugin update` yourself. Claude Code's own auto-update, below, also works without the CLI.
 
 Claude Code updates the plugin for you once auto-update is on for the `actual-cli-skills` marketplace. It's off by default for a third-party marketplace like this one, so turn it on once: run `/plugin`, open the **Marketplaces** tab, select `actual-cli-skills`, and choose **Turn on auto-update** (**Enable auto-update** in older versions of Claude Code).
 
@@ -155,8 +153,8 @@ Then restart Claude Code, or run `/reload-plugins` in a session that's already o
 
 - Claude Code or Codex, for the checks, briefing and overrides. The skill alone also runs in ChatGPT, Cursor and OpenCode.
 - Architecture decisions with the rule files under `.actual/rules/` that the checks read. Signed out, `actual adr create` (`actual` 0.17.0 or later, or `actual adr new` from 0.14.0) writes a decision into `docs/adr/` with its rule file. Signed in, it saves the decision to Actual AI and writes an accepted one's rule file, and the sync pull request [app.actual.ai](https://app.actual.ai) opens writes both files for each accepted decision. For ADRs already in `docs/adr/`, `actual adr normalize` writes the missing rule files (see the `actual adr discover` report). In a repository without those rule files, the plugin only passes on what its refresh reports, once, such as that no decision governs the repository yet, and a session start says so when `docs/adr/` holds decisions that have no rule files.
-- The `actual` CLI 0.8.0 or later ([actual-software/actual-cli](https://github.com/actual-software/actual-cli)). Install it with `npm install -g @actualai/actual` or `brew install actual-software/actual/actual`. In a repository with rules, a CLI that is missing or older than the plugin needs blocks the session's prompts with what to install or run. To upgrade, run `actual self-update` (0.12.0 or later; before 0.18.0 it prints the Homebrew or npm command to run instead), or `brew update && brew upgrade actual-software/actual/actual` or `npm install -g @actualai/actual@latest`.
+- The `actual` CLI 0.8.0 or later ([actual-software/actual-cli](https://github.com/actual-software/actual-cli)). Install it with `npm install -g @actualai/actual` or `brew install actual-software/actual/actual`. In a repository with rules, a CLI that is missing or older than the plugin needs blocks the session's prompts with what to install or run. To upgrade, run `actual self-update` (0.12.0 or later; before 0.19.0 it prints the Homebrew or npm command to run instead), or `brew update && brew upgrade actual-software/actual/actual` or `npm install -g @actualai/actual@latest`.
   - The `actual adr` commands need `actual` 0.14.0 or later, and the `adr-draft` and `adr-bootstrap` skills need 0.17.0 or later, whose `create`, `update` and `delete` work on `docs/adr/` signed out. Upgrade with `npm install -g @actualai/actual@latest` or `brew upgrade actual-software/actual/actual`. Check with `actual --version`.
   - The refresh that keeps `.actual/rules/` in step with `docs/adr/` or Actual AI, which every hook but the session-end one runs first, needs `actual` 0.17.0 or later. With an older CLI the hooks skip it and work as they did before. Check with `actual adr --help`, which lists `refresh` on a CLI that has it.
-  - Governance in Codex needs `actual` 0.15.0 or later. Check with `actual --version`.
+  - Governance in Codex needs `actual` 0.19.0 or later, whose `actual plugin update` turns the hooks on. Check with `actual --version`.
   - Rule files with a YAML header need `actual` 0.9.0 or later. Check with `actual --version`.

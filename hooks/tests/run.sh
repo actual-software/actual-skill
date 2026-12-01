@@ -168,7 +168,7 @@ echo
 echo "=== version gate: fail closed in a repository with rules ==="
 # Every hook a session reaches, on both hosts, against every reason the CLI
 # cannot govern: missing, unable to run, older than the plugin needs, and a
-# version refusal from the CLI itself (exit 78, actual-cli 0.18.0). Each event
+# version refusal from the CLI itself (exit 78, actual-cli 0.19.0). Each event
 # blocks in its own shape; reads and the Codex Stop helpers stay silent.
 
 GATE_MISSING='Actual needs the actual CLI. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual".'
@@ -247,7 +247,7 @@ GATE_CASES="missing|NO_CLI=1|${GATE_MISSING}|${GATE_MISSING}
 cannot run|ACTUAL_TEST_MODE=cannot-run|${GATE_BROKEN}|${GATE_BROKEN}
 too old|ACTUAL_TEST_VERSION=0.7.9|This Actual plugin needs actual 0.8.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again.|This Actual plugin needs actual 0.15.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again.
 CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.17.0|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.
-CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.18.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.18.0. Run \"actual plugin update\", then restart Claude Code."
+CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code."
 
 while IFS='|' read -r cond envs msg_claude msg_codex; do
   while read -r host event script fixture; do
@@ -393,70 +393,82 @@ else
   fail "no manifest" "versions=$(cat "${WORK}/gate-versions" 2>/dev/null) out=$(cat "${WORK}/out")"
 fi
 
-# The background plugin update: launched once, as a Claude Code session
-# starts, and never on a later SessionStart. Never under Codex, where an
-# update turns the hooks off until they are trusted again.
-rm -f "${WORK}/gate-cap.plugin-update"
-gate_run codex preflight.sh codex-sessionstart-startup.json "$REPO_WITH_RULES" >/dev/null
-sleep 0.3
-[ ! -e "${WORK}/gate-cap.plugin-update" ] && [ "$(gate_shape)" = context ] \
-  && pass "codex startup launches no plugin update and still reports governance" \
-  || fail "codex startup must not launch a plugin update" "$(cat "${WORK}/gate-cap.plugin-update" 2>/dev/null) shape=$(gate_shape)"
-for host in claude; do
+# The update: as a session starts, in every repository, preflight waits for
+# `actual update --auto` before the refresh and the version check, and never on
+# a later SessionStart.
+for host in claude codex; do
   fixture=sessionstart-startup.json
   [ "$host" = codex ] && fixture=codex-sessionstart-startup.json
-  rm -f "${WORK}/gate-cap.plugin-update"
+  rm -f "${WORK}/gate-cap.update"
   gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" >/dev/null
-  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "${WORK}/gate-cap.plugin-update" ] && break; sleep 0.1; done
-  got=$(cat "${WORK}/gate-cap.plugin-update" 2>/dev/null)
-  [ "$got" = "plugin update --background --agent ${host}" ] && [ "$(gate_shape)" = context ] \
-    && pass "${host} startup launches 'actual plugin update --background --agent ${host}' and still reports governance" \
-    || fail "${host} startup background update" "got=[$got] shape=$(gate_shape)"
-  rm -f "${WORK}/gate-cap.plugin-update"
+  got=$(cat "${WORK}/gate-cap.update" 2>/dev/null)
+  [ "$got" = "update --auto --agent ${host} --budget 20" ] && [ "$(gate_shape)" = context ] \
+    && pass "${host} startup runs 'actual update --auto --agent ${host} --budget 20' and still reports governance" \
+    || fail "${host} startup update" "got=[$got] shape=$(gate_shape)"
+  rm -f "${WORK}/gate-calls"
+  gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" ACTUAL_TEST_CALLS="${WORK}/gate-calls" >/dev/null
+  first_two=$(head -n 2 "${WORK}/gate-calls" | cut -d' ' -f1-2 | tr '\n' ';')
+  [ "$first_two" = "update --auto;adr refresh;" ] \
+    && pass "${host} startup updates before the refresh, so the refresh runs on the updated CLI" \
+    || fail "${host} startup call order" "calls=${first_two}"
+  rm -f "${WORK}/gate-cap.update"
   sed 's/"startup"/"resume"/' "${RESOLVED}/${fixture}" > "${RESOLVED}/gate-resume-${host}.json"
   gate_run "$host" preflight.sh "gate-resume-${host}.json" "$REPO_WITH_RULES" >/dev/null
-  sleep 0.3
-  [ ! -e "${WORK}/gate-cap.plugin-update" ] && pass "${host} resume launches no plugin update" \
-    || fail "${host} resume must not launch a plugin update" "$(cat "${WORK}/gate-cap.plugin-update")"
-  # A CLI that is too old is still asked: an update cannot hurt, and the block
-  # names what to run.
-  rm -f "${WORK}/gate-cap.plugin-update"
-  gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" ACTUAL_TEST_VERSION=0.7.9 >/dev/null
-  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "${WORK}/gate-cap.plugin-update" ] && break; sleep 0.1; done
-  [ -s "${WORK}/gate-cap.plugin-update" ] && pass "${host} startup on a too-old CLI still launches the plugin update" \
-    || fail "${host} startup on a too-old CLI launched no plugin update"
+  [ ! -e "${WORK}/gate-cap.update" ] && pass "${host} resume runs no update" \
+    || fail "${host} resume must not run an update" "$(cat "${WORK}/gate-cap.update")"
   # The off switches turn the update off too.
-  rm -f "${WORK}/gate-cap.plugin-update"
   gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" ACTUAL_PLAN_GATE=off >/dev/null
   gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" ACTUAL_CLI_SUBPROCESS=1 >/dev/null
-  sleep 0.3
-  [ ! -e "${WORK}/gate-cap.plugin-update" ] && pass "${host} startup with ACTUAL_PLAN_GATE=off or ACTUAL_CLI_SUBPROCESS=1 launches no plugin update" \
-    || fail "${host} an off switch still launched a plugin update"
-  # No rules: nothing at all.
-  rm -f "${WORK}/gate-cap.plugin-update"
+  [ ! -e "${WORK}/gate-cap.update" ] && pass "${host} startup with ACTUAL_PLAN_GATE=off or ACTUAL_CLI_SUBPROCESS=1 runs no update" \
+    || fail "${host} an off switch still ran an update"
+  # No rules: the update still runs, so the plugin is current wherever it is used.
   gate_run "$host" preflight.sh "$fixture" "$REPO_NO_RULES" >/dev/null
-  sleep 0.3
-  [ ! -e "${WORK}/gate-cap.plugin-update" ] && pass "${host} startup without rules launches no plugin update" \
-    || fail "${host} startup without rules launched a plugin update"
+  [ -s "${WORK}/gate-cap.update" ] && pass "${host} startup without rules runs the update too" \
+    || fail "${host} startup without rules ran no update"
 done
 
-# The update must not hold the session start: a CLI that never returns from
-# it leaves preflight's own run short.
-HANG_BIN="${WORK}/hang-bin"
-mkdir -p "$HANG_BIN"
-cat > "${HANG_BIN}/actual" <<EOF
+# The version check sees the CLI the update installed: a CLI below the minimum
+# that the update replaces does not block the session.
+UPG_BIN="${WORK}/upgrade-bin"
+mkdir -p "$UPG_BIN"
+cat > "${UPG_BIN}/actual" <<EOF
 #!/usr/bin/env bash
-[ "\$1" = plugin ] && { sleep 5; exit 0; }
+if [ "\$1" = update ]; then touch "${UPG_BIN}/upgraded"; exit 0; fi
+[ -e "${UPG_BIN}/upgraded" ] || export ACTUAL_TEST_VERSION=0.7.9
 exec "${TESTS_DIR}/bin/actual" "\$@"
 EOF
-chmod +x "${HANG_BIN}/actual"
-start=$(date +%s)
-( cd "$REPO_WITH_RULES" && env PATH="${HANG_BIN}:${PATH}" CLAUDE_PROJECT_DIR="$REPO_WITH_RULES" ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" \
+chmod +x "${UPG_BIN}/actual"
+rm -f "${UPG_BIN}/upgraded"
+( cd "$REPO_WITH_RULES" && env PATH="${UPG_BIN}:${PATH}" CLAUDE_PROJECT_DIR="$REPO_WITH_RULES" ACTUAL_HOOK_CACHE_DIR="${WORK}/cache-upgrade" \
     bash "${HOOKS_DIR}/preflight.sh" < "${RESOLVED}/sessionstart-startup.json" > "${WORK}/out" )
-elapsed=$(( $(date +%s) - start ))
-[ "$elapsed" -lt 3 ] && [ "$(gate_shape)" = context ] \
-  && pass "a plugin update that hangs does not hold the session start (${elapsed}s)" \
-  || fail "a hanging plugin update held the session start" "elapsed=${elapsed}s shape=$(gate_shape)"
+[ "$(gate_shape)" = context ] \
+  && pass "a too-old CLI the update replaces does not block the session" \
+  || fail "the version check ran before the update" "shape=$(gate_shape) out=$(cat "${WORK}/out")"
+
+# An update that never returns is stopped at UPDATE_CALL_TIMEOUT, and the rest
+# of the hook (the refresh and the version check, each at its own limit) still
+# fits in the 30-second SessionStart timeout with room to spare.
+limits=$( . "${HOOKS_DIR}/lib/bootstrap.sh" && echo "$UPDATE_CALL_TIMEOUT $ADR_REFRESH_TURN_LIMIT $CLI_CALL_TIMEOUT" )
+read -r upd_limit refresh_limit call_limit <<<"$limits"
+ss_timeout=$(jq '.hooks.SessionStart[0].hooks[0].timeout' "${HOOKS_DIR}/hooks.json")
+cx_timeout=$(jq '.hooks.SessionStart[0].hooks[0].timeout' "${HOOKS_DIR}/codex-user-hooks.json")
+worst=$(( upd_limit + refresh_limit + call_limit + 3 ))
+[ "$upd_limit" -gt 20 ] && [ "$worst" -le "$ss_timeout" ] && [ "$worst" -le "$cx_timeout" ] \
+  && pass "the update's limit (${upd_limit}s) leaves the refresh and the version check room in the ${ss_timeout}s SessionStart timeout" \
+  || fail "the update's limit does not fit the SessionStart timeout" "limits=${limits} claude=${ss_timeout} codex=${cx_timeout}"
+KILLED_BIN="${WORK}/killed-bin"
+mkdir -p "$KILLED_BIN"
+cat > "${KILLED_BIN}/actual" <<EOF
+#!/usr/bin/env bash
+[ "\$1" = update ] && kill -KILL \$\$
+exec "${TESTS_DIR}/bin/actual" "\$@"
+EOF
+chmod +x "${KILLED_BIN}/actual"
+( cd "$REPO_WITH_RULES" && env PATH="${KILLED_BIN}:${PATH}" CLAUDE_PROJECT_DIR="$REPO_WITH_RULES" ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" \
+    bash "${HOOKS_DIR}/preflight.sh" < "${RESOLVED}/sessionstart-startup.json" > "${WORK}/out" )
+[ "$(gate_shape)" = context ] \
+  && pass "an update that is killed does not hold back the session start" \
+  || fail "a killed update broke the session start" "shape=$(gate_shape)"
 
 # The installed version is cached: an edit after the prompt spawns only the
 # brief, and the prompt re-reads it, so an upgrade is seen on the next turn.
@@ -1879,17 +1891,17 @@ else
   fail "hooks.json UserPromptSubmit registration wrong" "$(jq -c '.hooks.UserPromptSubmit' "${HOOKS_DIR}/hooks.json" 2>/dev/null)"
 fi
 
-# Codex reads hooks/hooks.json when its manifest names no hooks file, and its parser
-# accepts only `description` and `hooks` at the top level, so Claude Code's `modules`
-# key makes every Codex session report "failed to parse plugin hooks config". The
-# Codex manifest therefore names a hooks file of its own, held to Codex's shape.
+# Codex loads no hooks from the plugin. A manifest that names no hooks file
+# loads none (Codex 0.172.0 does not fall back to hooks/hooks.json), so an
+# update never turns the hooks off until they are trusted again. The CLI writes
+# hooks/codex-user-hooks.json into the user's $CODEX_HOME/hooks.json instead,
+# so that file is held to the shape Codex reads there.
 CODEX_MANIFEST="${HOOKS_DIR}/../.codex-plugin/plugin.json"
-CODEX_HOOKS_REL=$(jq -r '.hooks // empty' "$CODEX_MANIFEST" 2>/dev/null)
-CODEX_HOOKS="${HOOKS_DIR}/../${CODEX_HOOKS_REL#./}"
-if [[ "$CODEX_HOOKS_REL" == ./* && "/$CODEX_HOOKS_REL/" != */../* && "$CODEX_HOOKS_REL" != "./hooks/hooks.json" ]] && [ -f "$CODEX_HOOKS" ]; then
-  pass "Codex manifest names its own hooks file ($CODEX_HOOKS_REL), not Claude Code's hooks/hooks.json"
+CODEX_HOOKS="${HOOKS_DIR}/codex-user-hooks.json"
+if jq -e 'has("hooks") | not' "$CODEX_MANIFEST" >/dev/null 2>&1; then
+  pass "Codex manifest names no hooks, so Codex loads none from the plugin"
 else
-  fail "Codex manifest must name an existing hooks file other than hooks/hooks.json" "hooks=${CODEX_HOOKS_REL:-<unset>}"
+  fail "Codex manifest names hooks; Codex would load them and ask for trust after every update" "$(jq -c '.hooks' "$CODEX_MANIFEST" 2>/dev/null)"
 fi
 
 if [ -f "$CODEX_HOOKS" ] \
@@ -2472,7 +2484,7 @@ while IFS='|' read -r script payload ms extra; do
   rm -f "$RCALLS"
   # shellcheck disable=SC2086 # $extra is one optional assignment or nothing
   run_hook "${HOOKS_DIR}/${script}" "$payload" "$REPO_WITH_RULES" ACTUAL_TEST_CALLS="$RCALLS" $extra >/dev/null
-  if [ "$(head -n 1 "$RCALLS" 2>/dev/null)" = "$(refresh_call "$REPO_WITH_RULES" "$ms")" ]; then
+  if [ "$(grep -v '^update ' "$RCALLS" 2>/dev/null | head -n 1)" = "$(refresh_call "$REPO_WITH_RULES" "$ms")" ]; then
     pass "${script} on ${payload##*/}${extra:+ (${extra})}: the refresh is its first CLI call, with a ${ms} ms time box"
   else
     fail "${script} on ${payload##*/}${extra:+ (${extra})}: expected the refresh first" "calls=$(tr '\n' ';' < "$RCALLS" 2>/dev/null)"
@@ -2845,13 +2857,13 @@ else
 fi
 
 # Codex, with codex.sh's helpers (sourced above): every registration in
-# codex-hooks.json, and its replies' exact keys.
+# codex-user-hooks.json, and its replies' exact keys.
 covered=""
 while IFS='|' read -r script payload ms; do
   covered="${covered} ${script}"
   rm -f "$RCALLS"
   run_codex "${HOOKS_DIR}/${script}" "$payload" "$CX_REPO" ACTUAL_TEST_CALLS="$RCALLS" >/dev/null
-  if [ "$(head -n 1 "$RCALLS" 2>/dev/null)" = "$(refresh_call "$CX_REPO" "$ms")" ]; then
+  if [ "$(grep -v '^update ' "$RCALLS" 2>/dev/null | head -n 1)" = "$(refresh_call "$CX_REPO" "$ms")" ]; then
     pass "Codex ${script} on ${payload##*/}: the refresh is its first CLI call, with a ${ms} ms time box"
   else
     fail "Codex ${script} on ${payload##*/}: expected the refresh first" "calls=$(tr '\n' ';' < "$RCALLS" 2>/dev/null)"
@@ -2867,13 +2879,13 @@ impl-gate.sh|${CX_STOP}|1000
 session-summary.sh|${CX_STOP}|1000
 EOF
 missing=""
-for script in $(jq -r '.hooks[][].hooks[].command' "${HOOKS_DIR}/codex-hooks.json" | sed 's|.*/hooks/||' | sort -u); do
+for script in $(jq -r '.hooks[][].hooks[].command' "${HOOKS_DIR}/codex-user-hooks.json" | sed 's|.*/hooks/||' | sort -u); do
   case " ${covered} " in *" ${script} "*) ;; *) missing="${missing} ${script}" ;; esac
 done
 if [ -z "$missing" ]; then
-  pass "every script codex-hooks.json registers is covered above"
+  pass "every script codex-user-hooks.json registers is covered above"
 else
-  fail "codex-hooks.json registers a script no refresh test runs" "missing:${missing}"
+  fail "codex-user-hooks.json registers a script no refresh test runs" "missing:${missing}"
 fi
 st=$(run_codex "$TS" "$CX_PROMPT" "$CX_REPO" ACTUAL_TEST_REFRESH=news)
 if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && [ "$(hso_keys)" = additionalContext,hookEventName ] \

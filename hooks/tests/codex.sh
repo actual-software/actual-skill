@@ -2,7 +2,7 @@
 # sections, so it shares run.sh's helpers (pass, fail, argv_after), its WORK
 # directory, its repositories and its resolved fixtures.
 #
-# Every script runs here as hooks/codex-hooks.json runs it: ACTUAL_HOOK_HOST=codex,
+# Every script runs here as the user-level entries the CLI writes from hooks/codex-user-hooks.json run it: ACTUAL_HOOK_HOST=codex,
 # no CLAUDE_PROJECT_DIR, from the session's working directory. The envelopes are
 # the ones Phase 0 captured from Codex CLI 0.167.0 (fixtures/codex-*.json); the
 # briefing tests point their command at the fake CLI's governed directory.
@@ -83,18 +83,22 @@ for source in resume compact clear; do
   jq --arg s "$source" '.source = $s' "$CX_START" > "${WORK}/codex-sessionstart-${source}.json"
 done
 
-# --- hooks/codex-hooks.json ---
+# --- hooks/codex-user-hooks.json ---
+#
+# Codex loads no hooks from the plugin: the CLI writes these entries into the
+# user's $CODEX_HOME/hooks.json, with ${ACTUAL_CODEX_PLUGIN} replaced by its
+# stable copy of the plugin, so a plugin update never asks for trust again.
 
-CODEX_HOOKS_FILE="${HOOKS_DIR}/codex-hooks.json"
+CODEX_HOOKS_FILE="${HOOKS_DIR}/codex-user-hooks.json"
 cx_cmd() { jq -r "$1" "$CODEX_HOOKS_FILE" 2>/dev/null; }
-prefix='ACTUAL_HOOK_HOST=codex "${PLUGIN_ROOT}"/hooks/'
+prefix='ACTUAL_HOOK_HOST=codex "${ACTUAL_CODEX_PLUGIN}"/hooks/'
 expect_reg() {
   local label="$1" query="$2" script="$3" timeout="$4"
   if [ "$(cx_cmd "${query}.command")" = "${prefix}${script}" ] \
      && [ "$(cx_cmd "${query}.timeout")" = "$timeout" ]; then
-    pass "codex-hooks.json registers ${label} -> ${script} (${timeout}s)"
+    pass "codex-user-hooks.json registers ${label} -> ${script} (${timeout}s)"
   else
-    fail "codex-hooks.json ${label} registration wrong" "$(cx_cmd "${query}" | tr -d '\n')"
+    fail "codex-user-hooks.json ${label} registration wrong" "$(cx_cmd "${query}" | tr -d '\n')"
   fi
 }
 expect_reg "SessionStart" '.hooks.SessionStart[0].hooks[0]' preflight.sh 30
@@ -107,12 +111,12 @@ expect_reg "Stop[1]" '.hooks.Stop[0].hooks[1]' impl-gate.sh 200
 expect_reg "Stop[2]" '.hooks.Stop[0].hooks[2]' session-summary.sh 5
 
 if [ "$(cx_cmd '.hooks.SessionStart[0].matcher')" = "startup|resume|clear|compact|fork" ]; then
-  pass "codex-hooks.json SessionStart covers every source, as hooks.json does"
+  pass "codex-user-hooks.json SessionStart covers every source, as hooks.json does"
 else
-  fail "codex-hooks.json SessionStart matcher wrong" "$(cx_cmd '.hooks.SessionStart[0].matcher')"
+  fail "codex-user-hooks.json SessionStart matcher wrong" "$(cx_cmd '.hooks.SessionStart[0].matcher')"
 fi
 
-# Every command: the host marker, PLUGIN_ROOT, an executable script that exists,
+# Every command: the host marker, ${ACTUAL_CODEX_PLUGIN}, an executable script that exists,
 # and no handler key beyond the four Codex accepts.
 bad=""
 while IFS= read -r cmd; do
@@ -126,7 +130,7 @@ if [ -z "$bad" ] && [ -z "$extra" ] && [ -z "$groups" ] \
    && [ "$events" = "PostToolUse,PreToolUse,SessionStart,Stop,UserPromptSubmit" ]; then
   pass "every Codex command runs an executable hook script with ACTUAL_HOOK_HOST=codex, in Codex's shape"
 else
-  fail "codex-hooks.json has a bad command, key or event" "bad=${bad} extra=${extra} groups=${groups} events=${events}"
+  fail "codex-user-hooks.json has a bad command, key or event" "bad=${bad} extra=${extra} groups=${groups} events=${events}"
 fi
 
 # Shared scripts ship to both hosts, so both manifests carry one version.

@@ -34,7 +34,7 @@
 # for; any other shape, above all one carrying a permissionDecision, is dropped.
 #
 # Codex (ACTUAL_HOOK_HOST=codex) has no Read tool and no mod. Its registrations
-# in hooks/codex-hooks.json are PostToolUse on Bash, where the CLI briefs the
+# in hooks/codex-user-hooks.json are PostToolUse on Bash, where the CLI briefs the
 # files a read-only shell command names (`cat`, `sed -n`, `rg` ...), and
 # PreToolUse on Edit|Write, the aliases Codex matches apply_patch by, where it
 # briefs the files the patch adds or updates. The reply shape is the same, with
@@ -47,7 +47,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
