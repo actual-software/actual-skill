@@ -1,0 +1,39 @@
+===== normal-after
+  conflict with the rule. The end-of-turn impl-check would flag it if I changed the file in a way that adds persistence. I haven't changed anything.
+  The actual CLI also noted that no decision under docs/adr/ governs this repository yet. Its adr-bootstrap skill can draft a first set of ADRs, and
+  actual adr create writes each one you pick into docs/adr/. Do you want me to run it?
+  ⎿  Stop says: impl-check could not read the working-tree diff in /home/user/workspace/repo/.amp/in/orb-backup/e2e/out/tui-main-normal-after/repo:
+     Config error: git read-tree HEAD failed in /home/user/workspace/repo/.amp/in/orb-backup/e2e/out/tui-main-normal-after/repo: fatal: Not a valid
+     object name HEAD
+✻ Worked for 5s · done 6:30 AM
+Actual AI: 1 of 1 ADR added to context                                                                                                            [-]
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+===== missing-after
+  ⎿  SessionStart:startup says: Actual can't find the actual CLI on this session's PATH. Install it with "brew install actual-software/actual/actual"
+     or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with. To work here without Actual for now,
+     start your agent with ACTUAL_PLAN_GATE=off.
+● UserPromptSubmit operation blocked by hook:
+  Actual can't find the actual CLI on this session's PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g
+  @actualai/actual", or add the folder that holds it to the PATH your agent starts with. To work here without Actual for now, start your agent
+  with ACTUAL_PLAN_GATE=off.
+  Original prompt: Read src/persistence/user_store.ts and tell me which architecture rule id you were given, if any.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Read src/persistence/user_store.ts and tell me which architecture rule id you were given, if any.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+===== updating-after
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before executing,
+▎ runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  1 more notice hidden (ctrl+o to expand)
+  ⎿  SessionStart:startup says: The actual CLI is updating right now. Try again in a minute.
+● UserPromptSubmit operation blocked by hook:
+  The actual CLI is updating right now. Try again in a minute.
+  Original prompt: Read src/persistence/user_store.ts and tell me which architecture rule id you were given, if any.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Read src/persistence/user_store.ts and tell me which architecture rule id you were given, if any.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

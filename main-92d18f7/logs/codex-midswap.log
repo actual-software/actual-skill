@@ -1,0 +1,12 @@
+== X0 one Codex thread on plugin 1.15.0 (bundled hooks), trusted; turn 1
+  review prompt at start: YES
+  turn 1 hook CLI calls: 15 [ 1 v=- --version; 5 v=- adr; 2 v=- impl-check; 2 v=- plan-check; 4 v=- rules; 1 v=- session;]
+== X1 publish 2.0.0 and run actual plugin update in another terminal while the thread stays open
+  actual plugin update exit=0 stdout=[The Actual plugin in Codex is up to date (2.0.0). ]
+  cache entry 1.15.0: real directory, has .actual-bridge marker, manifest version 2.0.0, manifest hooks: "./hooks/codex-hooks.json"
+  cache entry 2.0.0: real directory, manifest version 2.0.0, manifest hooks: "./hooks/codex-hooks.json"
+== X2 turn 2 in the same thread, after the swap
+  turn 2 hook CLI calls: 1 [ 1 v=- plugin;]
+  hook errors on screen (whole thread): 0
+  Actual hook lines on screen: 2
+exit=0
