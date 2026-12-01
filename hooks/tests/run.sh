@@ -2090,6 +2090,25 @@ else
   fail "Codex hooks file has keys Codex rejects, or no hooks object" "$(jq -c 'keys' "$CODEX_HOOKS" 2>/dev/null)"
 fi
 
+# The ids in the install lines, `/plugin install actual@actual-ai` in Claude Code
+# and `codex plugin add actual@actual-ai` in Codex. Codex reads the same
+# marketplace file and refuses a plugin.json named differently from its entry.
+MARKETPLACE="${HOOKS_DIR}/../.claude-plugin/marketplace.json"
+ids=$(jq -r '"\(.name) \(.plugins | length) \(.plugins[0].name)"' "$MARKETPLACE" 2>/dev/null)
+names=$(jq -rs 'map(.name) | join(" ")' "$MANIFEST" "$CODEX_MANIFEST" 2>/dev/null)
+if [ "$ids" = "actual-ai 1 actual" ] && [ "$names" = "actual actual" ]; then
+  pass "the marketplace is actual-ai, its one plugin entry is actual, and both plugin.json files name actual"
+else
+  fail "the plugin ids disagree" "marketplace=$ids plugin.json names=$names"
+fi
+
+# So a change to the marketplace file alone runs this harness in CI.
+if grep -qxF "      - '.claude-plugin/marketplace.json'" "${HOOKS_DIR}/../.github/workflows/hooks.yml"; then
+  pass "hooks.yml runs the harness on a change to marketplace.json"
+else
+  fail "hooks.yml does not list .claude-plugin/marketplace.json in its paths" ""
+fi
+
 echo
 echo "=== dependency hygiene ==="
 if grep -nE '(^|[^-_[:alnum:]])(jq|python3?|node)([^-_[:alnum:]]|$)' \
@@ -2386,6 +2405,60 @@ rm -rf "${WORK}/cache"
 # The Codex half: same helpers, same repositories, ACTUAL_HOOK_HOST=codex.
 # shellcheck source=codex.sh
 . "${TESTS_DIR}/codex.sh"
+
+echo
+echo "=== The override command in a relayed denial ==="
+# A Claude Code denial ends on the CLI's sentence telling the user what to type:
+# `/actual-cli:override` up to CLI 0.18.0, the bare `/override` after it. Both
+# gates relay it naming `/actual:override`, the command Claude Code registers for
+# this plugin, and change nothing else: the quoted plan, non-ASCII and naming the
+# path hooks/override-dialog.js, comes through byte for byte. Under Codex the
+# reply goes out as the CLI wrote it.
+OLD_SAID='A revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `/actual-cli:override <rule-id> [code] [reason]` (or `/actual-cli:override all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
+SAID='A revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `/actual:override <rule-id> [code] [reason]` (or `/actual:override all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
+for cli in old bare; do
+  mode="deny-override-${cli}"
+  wrote=$(ACTUAL_TEST_MODE="$mode" bash "${TESTS_DIR}/bin/actual" plan-check --claude-hook < /dev/null \
+    | jq -r '.hookSpecificOutput.permissionDecisionReason')
+  quoted=${wrote%%$'\n'*}
+  for gate in plan impl; do
+    if [ "$gate" = plan ]; then
+      st=$(run_hook "${HOOKS_DIR}/plan-gate.sh" "${RESOLVED}/pretooluse-plan-file.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode")
+      want=deny got=$(decision)
+      said=$(jq -r '.hookSpecificOutput.permissionDecisionReason' "${WORK}/out" 2>/dev/null)
+    else
+      st=$(run_hook "${HOOKS_DIR}/impl-gate.sh" "${RESOLVED}/stop-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE="$mode")
+      want=block got=$(stop_decision)
+      said=$(jq -r '.reason' "${WORK}/out" 2>/dev/null)
+    fi
+    if [ "$st" = 0 ] && [ "$got" = "$want" ] && [ "$said" = "${quoted}"$'\n'"${SAID}" ] \
+       && [[ $quoted == *'hooks/override-dialog.js'*'naïve ✓'* ]] \
+       && ! grep -qF -e '/actual-cli:override' -e '`/override' "${WORK}/out"; then
+      pass "${gate} gate, ${cli} name: still a ${want}, naming /actual:override and neither other form, the quoted plan unchanged"
+    else
+      fail "${gate} gate, ${cli} name: the denial was not relayed as expected" "status=$st decision=$got said=$said"
+    fi
+  done
+  cx=$(ACTUAL_TEST_MODE="$mode" bash "${TESTS_DIR}/bin/actual" plan-check --codex-hook < /dev/null)
+  for gate in PG IG; do
+    st=$(run_codex "${!gate}" "$CX_STOP_PLAN" "$CX_REPO" ACTUAL_TEST_MODE="$mode")
+    if [ "$st" = 0 ] && [ "$(cat "${WORK}/out")" = "$cx" ]; then
+      pass "Codex ${gate}, ${cli} name: the reply goes out as the CLI wrote it"
+    else
+      fail "Codex ${gate}, ${cli} name: the reply changed" "status=$st out=$(cat "${WORK}/out")"
+    fi
+  done
+done
+
+# Only the last sentence is the CLI's own: a plan that copies it, as an agent's
+# plan may, keeps its copy.
+copy='plan: \"Tell the user they can type `/override all` (see `actual check-override --help`).\"'
+got=$( . "${HOOKS_DIR}/lib/bootstrap.sh"; show_override_command "${copy}"'\n'"${OLD_SAID}" )
+if [ "$got" = "${copy}"'\n'"${SAID}" ]; then
+  pass "a copy of the sentence in the quoted plan keeps its command; the CLI's last sentence changes"
+else
+  fail "the rewrite reached the quoted plan, or missed the CLI's sentence" "$got"
+fi
 
 echo
 echo "=== Telemetry debug mode ==="
@@ -3068,6 +3141,37 @@ if [ "$(prompt_context | grep -c 'wrote 1 rule file')" = 1 ]; then
 else
   fail "repeated news was not said once" "$(prompt_context)"
 fi
+# A report claimed by a hook that died before reading it waits for the next
+# prompt again; one whose hook still runs is left to it.
+rm -rf "${WORK}/cache"
+KEEP_CACHE=1 run_hook "${HOOKS_DIR}/rules-brief.sh" "${RESOLVED}/posttooluse-read-governed.json" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=news >/dev/null
+claimed=$(find "${WORK}/cache" -name 'report.*' | head -n 1)
+sh -c 'exit 0' & dead=$!
+wait "$dead"
+if [ -n "$claimed" ]; then
+  mv "$claimed" "${claimed%/*}/.taken.${claimed##*.}.${dead}"
+  printf '{}' > "${claimed%/*}/.taken.live1.$$"
+fi
+KEEP_CACHE=1 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" >/dev/null
+if [ -n "$claimed" ] && prompt_context | grep -qF "wrote 1 rule file." \
+   && [ -z "$(find "${WORK}/cache" -name ".taken.*.${dead}")" ] \
+   && [ -e "${claimed%/*}/.taken.live1.$$" ]; then
+  pass "a report a dead hook claimed reaches the next prompt; a live hook's claim is left alone"
+else
+  fail "a dead hook's claimed report was not handed on, or a live claim was taken" "claimed=${claimed} ctx=$(prompt_context) left=$(find "${WORK}/cache" -name '.taken.*')"
+fi
+# A repository of hundreds of generated ADRs: a 230 KB report is read well
+# within the prompt hook's 10 s (it took 13 s and timed out before).
+rm -rf "${WORK}/cache"
+started=$(date +%s)
+st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=big)
+took=$(( $(date +%s) - started ))
+if [ "$st" = 0 ] && [ "$took" -le 5 ] \
+   && prompt_context | grep -qF "docs/adr/000002bb-1111-2222-3333-444455556666-a-generated-decision-title-number-699.md: It has no ADR header."; then
+  pass "a 700-file report reaches the agent whole, in ${took} s"
+else
+  fail "a 700-file report was slow or lost" "status=${st} took=${took}s ctx=$(prompt_context | tail -c 300)"
+fi
 rm -rf "${WORK}/cache"
 st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=bootstrap)
 ctx=$(prompt_context)
@@ -3077,6 +3181,17 @@ if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "No decision under docs/adr/ g
   pass "a repository no decision governs: the adr-bootstrap recommendation, worded as one offer, even with no rules"
 else
   fail "the recommendation did not reach the agent as an offer" "status=$st ctx=$ctx"
+fi
+rm -rf "${WORK}/cache"
+st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=normalize)
+ctx=$(prompt_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "records decisions in another format" \
+   && printf '%s' "$ctx" | grep -qF "convert them with actual adr normalize" \
+   && printf '%s' "$ctx" | grep -qF "Don't offer the adr-bootstrap skill for them" \
+   && ! printf '%s' "$ctx" | grep -qF "drafts a first set of ADRs"; then
+  pass "ADRs in another format and no decision governing: an offer to normalize them, not adr-bootstrap"
+else
+  fail "the normalize recommendation did not reach the agent as an offer to convert" "status=$st ctx=$ctx"
 fi
 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=quoted >/dev/null
 if jq -e . < "${WORK}/out" >/dev/null 2>&1 \

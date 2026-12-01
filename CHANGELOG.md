@@ -7,10 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-01
+
 ### Added
-- Reads and writes outside the gates are briefed with your task in mind. With Actual CLI 0.19.0 or later, your first prompt of a session that says what the task is (20 characters or more) has your configured model score the rules it matches, in the background, so the prompt isn't held up; the plan and implementation checks add the scores their own rank gives against the plan and the diff, at no extra cost. When a file is governed by more decisions than a brief carries, the brief then names the ones the task is about first, and the ones scored unrelated last, where it used to order them by the file's path alone. It only reorders what the path search found: nothing is dropped or added. One model call per session, off the prompt's path, and the ranking keeps rule ids and scores only, never your prompt. Set `ACTUAL_PROMPT_RANK=off` to skip the call. Plugin version 1.16.0. See [Rule briefs](https://docs.actual.ai/guides/rule-briefs) and [Settings](https://docs.actual.ai/plugin/settings), updated in [docs#29](https://github.com/actual-software/docs/pull/29)
+- Reads and writes outside the gates are briefed with your task in mind. With Actual CLI 0.19.0 or later, your first prompt of a session that says what the task is (20 characters or more) has your configured model score the rules it matches, in the background, so the prompt isn't held up; the plan and implementation checks add the scores their own rank gives against the plan and the diff, at no extra cost. When a file is governed by more decisions than a brief carries, the brief then names the ones the task is about first, and the ones scored unrelated last, where it used to order them by the file's path alone. It only reorders what the path search found: nothing is dropped or added. One model call per session, off the prompt's path, and the ranking keeps rule ids and scores only, never your prompt. Set `ACTUAL_PROMPT_RANK=off` to skip the call. Plugin version 2.2.0. See [Rule briefs](https://docs.actual.ai/guides/rule-briefs) and [Settings](https://docs.actual.ai/plugin/settings), updated in [docs#29](https://github.com/actual-software/docs/pull/29)
+
+## [2.1.1] - 2026-12-01
+
+### Fixed
+- In a repository with hundreds of ADRs that aren't normalized, the prompt hook no longer times out on every prompt: it reads the refresh's report in linear time, 1.2 s instead of 13 s for a report of about 200 KB. A report a hook claimed and then was killed before reading is handed on at the next prompt instead of being left behind. See [Hooks](https://docs.actual.ai/plugin/hooks#the-rule-file-refresh)
+
+## [2.1.0] - 2026-12-01
 
 ### Changed
+- When `docs/adr/` holds ADRs in another format, the plugin offers to convert them with `actual adr normalize` instead of offering `adr-bootstrap`, which drafted them again beside the originals. The `adr-bootstrap` skill now converts those files first, after a dry run and only on your yes, and drafts only decisions they don't already cover. The offer to convert needs Actual CLI newer than 0.18.0; with an older CLI, `adr-bootstrap` still converts first when it runs. See [ADRs in another format](https://docs.actual.ai/plugin/skills/adr-bootstrap#adrs-in-another-format)
+- When `docs/adr/` holds many files written elsewhere, such as hundreds a tool generated, `adr-bootstrap` offers a foundation set drafted from them as well as converting them all. The drafts name the files they came from, and once they're created it offers to move the originals out of `docs/adr/` with `git mv`, only on your yes. See [ADRs in another format](https://docs.actual.ai/plugin/skills/adr-bootstrap#adrs-in-another-format)
+
+## [2.0.0] - 2026-12-01
+
+### Changed
+- The plugin's ids follow its name: plugin `actual-cli` is now `actual`, marketplace `actual-cli-skills` is now `actual-ai`, and the repository is `actual-software/actual-plugin`. See [Install the plugin](https://docs.actual.ai/install-plugin)
+- The override command is `/actual:override`, and the checks' denials name it that way whichever Actual CLI wrote them. See [Slash command](https://docs.actual.ai/plugin/slash-command) and [Hooks](https://docs.actual.ai/plugin/hooks)
+- The drafting skills run as `/actual:adr-draft` and `/actual:adr-bootstrap` in Claude Code. See [The adr-draft skill](https://docs.actual.ai/plugin/skills/adr-draft) and [The adr-bootstrap skill](https://docs.actual.ai/plugin/skills/adr-bootstrap)
 - The `actual` and `adr-draft` skills show a signed-out rule id with eight hex digits of the decision id, such as `R-0B6F2A1E-001`, the form Actual CLI 0.18.0 prints and `actual adr update` takes. Needs Actual CLI 0.18.0. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions) and [The actual skill](https://docs.actual.ai/plugin/skills/actual)
 
 ## [1.15.0] - 2026-11-29
