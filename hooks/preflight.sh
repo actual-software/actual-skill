@@ -44,7 +44,7 @@ envelope=$(cat)
 
 # A subprocess actual-cli spawned is not a session to brief (see
 # inside_actual_subprocess).
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+if hooks_off; then
   exit 0
 fi
 
@@ -100,17 +100,37 @@ if is_codex_host; then
   repo_root=$(resolve_repo_root)
   printf '%s' "$envelope" 2>/dev/null \
     | actual rules brief --codex-session-start --repo "$repo_root" --rules-dir "$dir" >/dev/null 2>&1
-  msg="Actual plan- and implementation-stage governance is active: ${count} rule file(s) in ${dir} will be checked against the plan a Plan-mode turn proposes, when that turn ends, and against your accumulated diff at the end of each turn. Set ACTUAL_PLAN_GATE=off to disable."
+  plan_clause="the plan a Plan-mode turn proposes, when that turn ends"
   # Codex shows nothing else that says the checks are on, so the user is told
-  # once as a session starts or resumes, not after every compact or clear.
+  # once as a session starts or resumes, not after every compact or clear, and
+  # not when both checks are switched off.
   case "${envelope//[[:space:]]/}" in
     *'"source":"startup"'* | *'"source":"resume"'*)
-      adrs="ADRs"
-      [ "$count" -eq 1 ] && adrs="ADR"
-      shown="Actual AI checks this repository's changes against its ${count} ${adrs}."
+      if ! { plan_check_off && impl_check_off; }; then
+        adrs="ADRs"
+        [ "$count" -eq 1 ] && adrs="ADR"
+        shown="Actual AI checks this repository's changes against its ${count} ${adrs}."
+      fi
       ;;
   esac
 else
-  msg="Actual plan- and implementation-stage governance is active: ${count} rule file(s) in ${dir} will be checked against your implementation plan when you exit plan mode, and against your accumulated diff at the end of each turn. Set ACTUAL_PLAN_GATE=off to disable."
+  plan_clause="your implementation plan when you exit plan mode"
+fi
+# Only the checks that are switched on. With both off, say so: the rules still
+# govern the files this session reads and writes, through briefing.
+diff_clause="your accumulated diff at the end of each turn"
+if plan_check_off && impl_check_off; then
+  msg="Actual governance is configured for this repository (${count} rule file(s) in ${dir}), but its plan and implementation checks are switched off. Set ACTUAL_HOOKS=off to disable every Actual hook."
+else
+  lead="Actual governance is active"
+  if plan_check_off; then
+    checked="$diff_clause"
+  elif impl_check_off; then
+    checked="$plan_clause"
+  else
+    lead="Actual plan- and implementation-stage governance is active"
+    checked="${plan_clause}, and against ${diff_clause}"
+  fi
+  msg="${lead}: ${count} rule file(s) in ${dir} will be checked against ${checked}. Set ACTUAL_HOOKS=off to disable."
 fi
 emit_sessionstart_context "$msg" "$(adr_refresh_news problems)" "${shown:-}"

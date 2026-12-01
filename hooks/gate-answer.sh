@@ -28,7 +28,7 @@ SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 payload=$(cat)
 
 is_codex_host || exit 0
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+if hooks_off; then
   exit 0
 fi
 

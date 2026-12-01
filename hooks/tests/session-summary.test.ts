@@ -453,8 +453,23 @@ test('does nothing inside an actual-cli subprocess', async ($, on) => {
   await band.unmount()
 })
 
-test('stays on with ACTUAL_PLAN_GATE=off', async ($, on) => {
-  const w = world(on, { answers: [counts(0, 12)], env: { ACTUAL_PLAN_GATE: 'off' } })
+// Every hook off hides the band too, by either name, and runs no CLI for it.
+for (const env of [{ ACTUAL_HOOKS: 'off' }, { ACTUAL_PLAN_GATE: 'off' }]) {
+  test(`is hidden with ${Object.keys(env)[0]}=off`, async ($, on) => {
+    const w = world(on, { answers: [counts(0, 12)], env })
+    const band = await mountBand($)
+    await $.session.start(start)
+    await $.turn.complete(turn('t1'))
+    await $.classic.SessionStart({ source: 'clear' })
+    await w.clock.settle()
+    expect(await band.read()).toBe('')
+    expect(w.summaries).toEqual([])
+    await band.unmount()
+  })
+}
+
+test('stays on with briefing off, since it counts what the checks recorded too', async ($, on) => {
+  const w = world(on, { answers: [counts(0, 12)], env: { ACTUAL_RULES_BRIEF: 'off' } })
   const band = await mountBand($)
   await $.session.start(start)
   await w.clock.settle()

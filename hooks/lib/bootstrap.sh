@@ -192,6 +192,52 @@ inside_actual_subprocess() {
   [ "${ACTUAL_CLI_SUBPROCESS:-}" = "1" ]
 }
 
+# --- On/off switches ---
+#
+# Each switch is an ACTUAL_* variable and, in Claude Code, a /plugin row, which
+# Claude Code exports to every hook as CLAUDE_PLUGIN_OPTION_<KEY> with the key
+# in capitals. $1 is the variable's value and $2 the row's. The variable wins in
+# both directions, as it does for unattended_on; otherwise only a row saved as
+# false turns a switch off, so an unset one, and every switch under Codex,
+# which has no rows, stays on.
+switch_on() {
+  case "$1" in
+    on) return 0 ;;
+    off) return 1 ;;
+  esac
+  [ "$2" != "false" ]
+}
+
+# Every hook in this plugin. ACTUAL_PLAN_GATE=off is this switch's first name,
+# from before the gates and briefing had switches of their own, and still turns
+# everything off. Also true inside actual-cli's own subprocesses (see
+# inside_actual_subprocess).
+hooks_off() {
+  [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] && return 0
+  switch_on "${ACTUAL_HOOKS:-}" "${CLAUDE_PLUGIN_OPTION_ALLHOOKS:-}" || return 0
+  inside_actual_subprocess
+}
+
+# The plan check alone (plan-gate.sh).
+plan_check_off() {
+  hooks_off || ! switch_on "${ACTUAL_PLAN_CHECK:-}" "${CLAUDE_PLUGIN_OPTION_PLANCHECK:-}"
+}
+
+# The check of each turn's changes alone (impl-gate.sh).
+impl_check_off() {
+  hooks_off || ! switch_on "${ACTUAL_IMPL_CHECK:-}" "${CLAUDE_PLUGIN_OPTION_IMPLCHECK:-}"
+}
+
+# Rule briefing for $1, read or write. ACTUAL_RULES_BRIEF=off turns off both.
+brief_off() {
+  hooks_off && return 0
+  [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ] && return 0
+  case "$1" in
+    read) ! switch_on "${ACTUAL_RULES_BRIEF_READS:-}" "${CLAUDE_PLUGIN_OPTION_BRIEFREADS:-}" ;;
+    *) ! switch_on "${ACTUAL_RULES_BRIEF_WRITES:-}" "${CLAUDE_PLUGIN_OPTION_BRIEFWRITES:-}" ;;
+  esac
+}
+
 # True when a SessionStart envelope ($1) names source "startup": a session
 # starting, rather than one resumed, cleared, compacted or forked. A substring
 # match with whitespace dropped, like is_deny_decision, so nothing parses JSON.
@@ -471,7 +517,7 @@ ADR_REFRESH_EXIT=""
 adr_refresh_step() {
   local tier="$1" mode="${2:-}" ms limit errfile status file="" verdict="" rules
   ADR_REFRESH_STATE=off ADR_REFRESH_REPORT="" ADR_REFRESH_ROOT="" ADR_REFRESH_REPO_ROOT="" ADR_REFRESH_EXIT=""
-  if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+  if hooks_off; then
     return 1
   fi
 
@@ -835,7 +881,7 @@ cli_block_message() {
 
 # The way out each block names, for a person who wants to work here without
 # Actual until the CLI is fixed.
-OFF_SWITCH_ADVICE='To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
+OFF_SWITCH_ADVICE='To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.'
 
 # True while an upgrade of actual holds the CLI's self-update lock (an flock
 # on <config dir>/self-update.lock, held while npm or Homebrew runs). Needs

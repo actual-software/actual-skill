@@ -61,6 +61,17 @@ for f in "${FIXTURES}"/*; do
   sed -e "s|__FIXTURE_DIR__|${RESOLVED}|g" -e "s|__REPO_ROOT__|${REPO_WITH_RULES}|g" "$f" > "${RESOLVED}/${base}"
 done
 
+# Every switch and setting the hooks read, unset for each run, so the environment the
+# harness runs in can't change an answer: a test sets what it needs after these. One list for
+# every runner here and in codex.sh, so a new switch is one more line.
+HOOK_ENV_UNSET=(
+  -u ACTUAL_HOOKS -u ACTUAL_PLAN_GATE -u ACTUAL_PLAN_CHECK -u ACTUAL_IMPL_CHECK
+  -u ACTUAL_RULES_BRIEF -u ACTUAL_RULES_BRIEF_READS -u ACTUAL_RULES_BRIEF_WRITES -u ACTUAL_RULES_BRIEF_MAX_SESSION_CHARS
+  -u ACTUAL_RULES_DIR -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK -u ACTUAL_UNATTENDED
+  -u CLAUDE_PLUGIN_OPTION_ALLHOOKS -u CLAUDE_PLUGIN_OPTION_PLANCHECK -u CLAUDE_PLUGIN_OPTION_IMPLCHECK
+  -u CLAUDE_PLUGIN_OPTION_BRIEFREADS -u CLAUDE_PLUGIN_OPTION_BRIEFWRITES -u CLAUDE_PLUGIN_OPTION_UNATTENDED
+)
+
 # Run a hook the way Claude Code does in an ordinary session: from inside the
 # project directory. Root resolution reads cwd (a worktree keeps CLAUDE_PROJECT_DIR
 # on the original checkout), so a harness that ran hooks from an unrelated cwd would
@@ -75,8 +86,7 @@ run_hook() {
   # per-binary cache cannot see, so every run starts cold unless it pins a cache.
   [ -n "${KEEP_CACHE:-}" ] || rm -rf "${WORK}/cache"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
-        -u ACTUAL_UNATTENDED -u CLAUDE_PLUGIN_OPTION_UNATTENDED \
+    env "${HOOK_ENV_UNSET[@]}" \
         PATH="${TESTS_DIR}/bin:${PATH}" \
         CLAUDE_PROJECT_DIR="$project_dir" \
         ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" \
@@ -96,8 +106,7 @@ run_hook_no_cli() {
   local status workdir="$PWD"
   [ -d "$project_dir" ] && workdir="$project_dir"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
-        -u ACTUAL_UNATTENDED -u CLAUDE_PLUGIN_OPTION_UNATTENDED \
+    env "${HOOK_ENV_UNSET[@]}" \
         PATH="${WORK}/empty-bin:/usr/bin:/bin" \
         CLAUDE_PROJECT_DIR="$project_dir" \
         "$@" \
@@ -115,8 +124,7 @@ run_hook_cwd() {
   local status
   [ -n "${KEEP_CACHE:-}" ] || rm -rf "${WORK}/cache"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
-        -u ACTUAL_UNATTENDED -u CLAUDE_PLUGIN_OPTION_UNATTENDED \
+    env "${HOOK_ENV_UNSET[@]}" \
         PATH="${TESTS_DIR}/bin:${PATH}" \
         CLAUDE_PROJECT_DIR="$project_dir" \
         ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" \
@@ -171,8 +179,8 @@ echo "=== version gate: fail closed in a repository with rules ==="
 # version refusal from the CLI itself (exit 78, actual-cli 0.19.0). Each event
 # blocks in its own shape; reads and the Codex Stop helpers stay silent.
 
-GATE_MISSING='Actual can'\''t find the actual CLI on this session'\''s PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
-GATE_BROKEN='The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.'
+GATE_MISSING='Actual can'\''t find the actual CLI on this session'\''s PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.'
+GATE_BROKEN='The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.'
 GATE_PLUGIN_VERSION=$(jq -r .version "${HOOKS_DIR}/../.claude-plugin/plugin.json")
 
 # gate_run HOST SCRIPT FIXTURE REPO [VAR=value ...]. NO_CLI=1 leaves `actual`
@@ -185,8 +193,7 @@ gate_run() {
   if [ "$host" = codex ]; then vars+=(ACTUAL_HOOK_HOST=codex); else vars+=(CLAUDE_PROJECT_DIR="$repo"); fi
   rm -rf "${WORK}/cache"
   ( cd "$repo" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION \
-        -u CLAUDE_PROJECT_DIR -u ACTUAL_HOOK_HOST "${vars[@]}" "$@" \
+    env "${HOOK_ENV_UNSET[@]}" -u CLAUDE_PROJECT_DIR -u ACTUAL_HOOK_HOST "${vars[@]}" "$@" \
         bash "${HOOKS_DIR}/${script}" < "${RESOLVED}/${payload}" > "${WORK}/out" 2> "${WORK}/err" )
   st=$?
   printf '%s' "$st"
@@ -245,7 +252,7 @@ gate_expect() {
 # (a refusal is the CLI's own line, which names the plugin's version).
 GATE_CASES="missing|NO_CLI=1|${GATE_MISSING}|${GATE_MISSING}
 cannot run|ACTUAL_TEST_MODE=cannot-run|${GATE_BROKEN}|${GATE_BROKEN}
-too old|ACTUAL_TEST_VERSION=0.18.0|This Actual plugin needs actual 0.19.1 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.|This Actual plugin needs actual 0.19.1 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.
+too old|ACTUAL_TEST_VERSION=0.18.0|This Actual plugin needs actual 0.19.1 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.|This Actual plugin needs actual 0.19.1 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.
 CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.1|actual 0.19.1 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.|actual 0.19.1 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.
 CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code."
 
@@ -300,6 +307,21 @@ if [ "${a%% *}" = deny ] && [ "$b" = none ] && ! grep -q '^rules brief' "${WORK}
 else
   fail "mod session edit" "missing=[$a] working=[$b] calls=$(cat "${WORK}/mod-calls" 2>/dev/null)"
 fi
+
+# Briefing on writes switched off turns the brief off, never the block: a missing CLI still
+# denies the edit, and a working one makes no brief call.
+for off in ACTUAL_RULES_BRIEF_WRITES=off CLAUDE_PLUGIN_OPTION_BRIEFWRITES=false ACTUAL_RULES_BRIEF=off; do
+  rm -f "${WORK}/wo-calls"
+  NO_CLI=1 gate_run claude rules-brief.sh pretooluse-edit-governed.json "$REPO_WITH_RULES" "$off" >/dev/null
+  a=$(gate_shape)
+  gate_run claude rules-brief.sh pretooluse-edit-governed.json "$REPO_WITH_RULES" "$off" ACTUAL_TEST_MODE=brief ACTUAL_TEST_CALLS="${WORK}/wo-calls" >/dev/null
+  b=$(gate_shape)
+  if [ "${a%% *}" = deny ] && [ "$b" = none ] && ! grep -q '^rules brief' "${WORK}/wo-calls"; then
+    pass "${off}: a missing CLI still denies the edit; a working one briefs nothing"
+  else
+    fail "${off}: the edit block or the brief is wrong" "missing=[$a] working=[$b] calls=$(cat "${WORK}/wo-calls" 2>/dev/null)"
+  fi
+done
 
 # Controls: none of these is a version block, on any hook.
 GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.19.1
@@ -771,8 +793,18 @@ else
   fail "the /plugin row did not turn it on" "status=$st approval=$(approval) stdout=$(cat "${WORK}/out")"
 fi
 
+# With the plan check switched off, an unattended agent still never waits at the dialog: every
+# plan is approved unchecked, as one the check couldn't run on is. The docs say so.
+st=$(run_hook "$APPROVAL" "$req" "$REPO_WITH_RULES" ACTUAL_UNATTENDED=on ACTUAL_PLAN_CHECK=off)
+if [ "$st" = "0" ] && [ "$(approval)" = "allow" ] && echoes_tool_input "$req"; then
+  pass "ACTUAL_UNATTENDED=on with ACTUAL_PLAN_CHECK=off: still approves, unchecked"
+else
+  fail "unattended mode stopped approving with the plan check off" "status=$st approval=$(approval) stdout=$(cat "${WORK}/out")"
+fi
+
 for case_env in "CLAUDE_PLUGIN_OPTION_UNATTENDED=false" "ACTUAL_UNATTENDED=off CLAUDE_PLUGIN_OPTION_UNATTENDED=true" \
-                "ACTUAL_UNATTENDED=1" "ACTUAL_UNATTENDED=on ACTUAL_PLAN_GATE=off" "ACTUAL_UNATTENDED=on ACTUAL_CLI_SUBPROCESS=1"; do
+                "ACTUAL_UNATTENDED=1" "ACTUAL_UNATTENDED=on ACTUAL_PLAN_GATE=off" "ACTUAL_UNATTENDED=on ACTUAL_HOOKS=off" \
+                "ACTUAL_UNATTENDED=on ACTUAL_CLI_SUBPROCESS=1"; do
   # shellcheck disable=SC2086 # one env assignment per word
   st=$(run_hook "$APPROVAL" "$req" "$REPO_WITH_RULES" $case_env)
   if silent "$st"; then
@@ -2046,6 +2078,109 @@ cp "${TESTS_DIR}/bin/actual" "${WORK}/k/r1/bin/actual"; cp "${TESTS_DIR}/bin/act
 k1=$(cd "${WORK}/k/r1" && key_of ./bin); k2=$(cd "${WORK}/k/r2" && key_of ./bin)
 if [ -n "$k1" ] && [ "$k1" != "$k2" ]; then pass "a relative PATH entry is keyed by its absolute path"; else fail "relative PATH keys collide" "$k1 vs $k2"; fi
 rm -rf "${WORK}/cache"
+
+echo
+echo "=== On/off switches: every hook, each check, briefing on reads and writes ==="
+# Each switch two ways: the hook it names goes quiet, and the hooks beside it
+# keep working, so a switch wired to the wrong hook fails here. The /plugin
+# rows reach the hooks as CLAUDE_PLUGIN_OPTION_<KEY>, and a variable wins over
+# its row in both directions.
+PLAN_IN="${RESOLVED}/pretooluse-plan-file.json"
+STOP_IN="${RESOLVED}/stop-turn.json"
+START_IN="${RESOLVED}/sessionstart-startup.json"
+for switch in ACTUAL_HOOKS=off CLAUDE_PLUGIN_OPTION_ALLHOOKS=false; do
+  quiet=""
+  run_hook "${HOOKS_DIR}/plan-gate.sh" "$PLAN_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny "$switch" >/dev/null
+  [ -s "${WORK}/out" ] && quiet="${quiet} plan-gate"
+  run_hook "${HOOKS_DIR}/impl-gate.sh" "$STOP_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny "$switch" >/dev/null
+  [ -s "${WORK}/out" ] && quiet="${quiet} impl-gate"
+  run_hook "$RB" "$GOV" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=brief "$switch" >/dev/null
+  [ -s "${WORK}/out" ] && quiet="${quiet} brief-read"
+  run_hook "$RB" "$PRE_WRITE" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=brief "$switch" >/dev/null
+  [ -s "${WORK}/out" ] && quiet="${quiet} brief-write"
+  run_hook "${HOOKS_DIR}/preflight.sh" "$START_IN" "$REPO_WITH_RULES" "$switch" >/dev/null
+  [ -s "${WORK}/out" ] && quiet="${quiet} preflight"
+  if [ -z "$quiet" ]; then
+    pass "$switch: plan check, Stop check, both briefs and the session notice are all silent"
+  else
+    fail "$switch left hooks answering" "still answering:${quiet}"
+  fi
+done
+
+run_hook "${HOOKS_DIR}/plan-gate.sh" "$PLAN_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny ACTUAL_HOOKS=on CLAUDE_PLUGIN_OPTION_ALLHOOKS=false >/dev/null
+d1=$(decision)
+run_hook "${HOOKS_DIR}/plan-gate.sh" "$PLAN_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny CLAUDE_PLUGIN_OPTION_ALLHOOKS=true >/dev/null
+d2=$(decision)
+if [ "$d1" = deny ] && [ "$d2" = deny ]; then
+  pass "ACTUAL_HOOKS=on wins over a row saved off, and a row saved on leaves the gate on"
+else
+  fail "the master switch's precedence is wrong" "on-over-row=$d1 row-true=$d2"
+fi
+
+for pair in "ACTUAL_PLAN_CHECK=off" "CLAUDE_PLUGIN_OPTION_PLANCHECK=false"; do
+  run_hook "${HOOKS_DIR}/plan-gate.sh" "$PLAN_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny "$pair" >/dev/null
+  plan_out=$(cat "${WORK}/out")
+  run_hook "${HOOKS_DIR}/impl-gate.sh" "$STOP_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny "$pair" >/dev/null
+  if [ -z "$plan_out" ] && [ "$(stop_decision)" = block ]; then
+    pass "$pair: the plan check is off and the Stop check still blocks"
+  else
+    fail "$pair turned off the wrong check" "plan=$plan_out stop=$(stop_decision)"
+  fi
+done
+run_hook "${HOOKS_DIR}/plan-gate.sh" "$PLAN_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny ACTUAL_PLAN_CHECK=on CLAUDE_PLUGIN_OPTION_PLANCHECK=false >/dev/null
+if [ "$(decision)" = deny ]; then
+  pass "ACTUAL_PLAN_CHECK=on wins over its row saved off"
+else
+  fail "ACTUAL_PLAN_CHECK=on lost to its row" "decision=$(decision)"
+fi
+
+for pair in "ACTUAL_IMPL_CHECK=off" "CLAUDE_PLUGIN_OPTION_IMPLCHECK=false"; do
+  run_hook "${HOOKS_DIR}/impl-gate.sh" "$STOP_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny "$pair" >/dev/null
+  stop_out=$(cat "${WORK}/out")
+  run_hook "${HOOKS_DIR}/plan-gate.sh" "$PLAN_IN" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=deny "$pair" >/dev/null
+  if [ -z "$stop_out" ] && [ "$(decision)" = deny ]; then
+    pass "$pair: the Stop check is off and the plan check still denies"
+  else
+    fail "$pair turned off the wrong check" "stop=$stop_out plan=$(decision)"
+  fi
+done
+
+for pair in "ACTUAL_RULES_BRIEF_READS=off" "CLAUDE_PLUGIN_OPTION_BRIEFREADS=false"; do
+  run_hook "$RB" "$GOV" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=brief "$pair" >/dev/null
+  read_out=$(cat "${WORK}/out")
+  run_hook "$RB" "$PRE_WRITE" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=brief "$pair" >/dev/null
+  if [ -z "$read_out" ] && [ "$(rb_ctx)" != "" ]; then
+    pass "$pair: no brief on a read, the write is still briefed"
+  else
+    fail "$pair turned off the wrong brief" "read=$read_out write=$(cat "${WORK}/out")"
+  fi
+done
+
+for pair in "ACTUAL_RULES_BRIEF_WRITES=off" "CLAUDE_PLUGIN_OPTION_BRIEFWRITES=false"; do
+  run_hook "$RB" "$PRE_WRITE" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=brief "$pair" >/dev/null
+  write_out=$(cat "${WORK}/out")
+  run_hook "$RB" "$GOV" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=brief "$pair" >/dev/null
+  if [ -z "$write_out" ] && [ "$(rb_ctx)" != "" ]; then
+    pass "$pair: no brief on a write, the read is still briefed"
+  else
+    fail "$pair turned off the wrong brief" "write=$write_out read=$(cat "${WORK}/out")"
+  fi
+done
+
+# The session-start notice the agent reads names only the checks that are on.
+run_hook "${HOOKS_DIR}/preflight.sh" "$START_IN" "$REPO_WITH_RULES" ACTUAL_PLAN_CHECK=off >/dev/null
+c1=$(session_context)
+run_hook "${HOOKS_DIR}/preflight.sh" "$START_IN" "$REPO_WITH_RULES" ACTUAL_IMPL_CHECK=off >/dev/null
+c2=$(session_context)
+run_hook "${HOOKS_DIR}/preflight.sh" "$START_IN" "$REPO_WITH_RULES" ACTUAL_PLAN_CHECK=off ACTUAL_IMPL_CHECK=off >/dev/null
+c3=$(session_context)
+if printf '%s' "$c1" | grep -q "^Actual governance is active: .*accumulated diff" && ! printf '%s' "$c1" | grep -q "plan mode" \
+   && printf '%s' "$c2" | grep -q "^Actual governance is active: .*plan mode" && ! printf '%s' "$c2" | grep -q "accumulated diff" \
+   && printf '%s' "$c3" | grep -q "switched off" && ! printf '%s' "$c3" | grep -q "governance is active"; then
+  pass "the session notice names only the checks that are on, and says when both are off"
+else
+  fail "the session notice misstates which checks run" "plan-off=$c1 | impl-off=$c2 | both-off=$c3"
+fi
 
 # The Codex half: same helpers, same repositories, ACTUAL_HOOK_HOST=codex.
 # shellcheck source=codex.sh

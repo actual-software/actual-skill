@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.1.0] - 2026-12-01
 
+### Added
+- Switches to turn off the plugin's hooks, all at once or one at a time: the plan check, the check of each turn's changes, rule briefing on file reads and rule briefing on file writes. Each is a row under `/plugin` and a variable, `ACTUAL_HOOKS`, `ACTUAL_PLAN_CHECK`, `ACTUAL_IMPL_CHECK`, `ACTUAL_RULES_BRIEF_READS` and `ACTUAL_RULES_BRIEF_WRITES`, set to `off`. `ACTUAL_PLAN_GATE=off` and `ACTUAL_RULES_BRIEF=off` work as before.
+
 ### Changed
-- When a check blocks in Claude Code, the dialog says which architecture decision the work breaks, by title, each rule with its level and where the check found it, and a link to the decision in Actual AI for a connected checkout. Its choices are "Fix it: Claude changes the code to follow your ADRs (Recommended)" and "Keep my changes: record an exception for this session" ("revises the plan" and "Keep my plan" for a plan), and the second question asks "why keep it?". Transcript rows say what happened: `BLOCKED` with the decision and where, `EXCEPTION` for what won't block again and why, `PASSED` or `FIXED` with how many rules were checked, and `LET THROUGH` when the round limit let a turn end over a conflict. The plugin now needs actual 0.19.1 or later. [Hooks](https://docs.actual.ai/plugin/hooks)
-- In Codex, a session that starts or resumes in a repository with ADRs says "Actual AI checks this repository's changes against its N ADRs."
+- Turning off every hook (`ACTUAL_HOOKS=off`, `ACTUAL_PLAN_GATE=off` or the "Hooks: run Actual's hooks" row) now also hides the session summary row above the prompt in Claude Code, which used to stay. When the CLI can't govern a session, the message now names `ACTUAL_HOOKS=off` as the way to work without Actual. Plugin version 3.1.0. See [Settings](https://docs.actual.ai/plugin/settings)
 
 ## [3.0.0] - 2026-12-01
 
