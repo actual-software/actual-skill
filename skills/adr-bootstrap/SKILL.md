@@ -79,7 +79,7 @@ Run this before you survey anything else, in every scope:
 actual adr discover --json
 ```
 
-When it lists files written elsewhere (or `ls docs/adr/` shows files with no ADR header), tell the person those files are their existing ADRs in another format, and that converting them makes them govern without writing them again. Offer the conversion in one interactive question, and on a yes follow the actual skill's `references/adr-discovery.md` from its Preview step: `actual adr normalize --all --dry-run --json` shown to the person before anything is written, prose decisions extracted into `--extracted` with `--no-model`, each open question (such as a status the file doesn't state) put to the person and passed with `--answers`, and `discover` again to confirm. Never pass `--yes` here: it writes every undecided decision as a draft, which doesn't govern. Signed in, `--push` saves the converted decisions to Actual AI, and runs only on the person's yes. Report the rule files it wrote, and show any converted policy that reads wrong so the person can fix it with adr-draft's update.
+When it lists files written elsewhere (or `ls docs/adr/` shows files with no ADR header), tell the person those files are their existing ADRs in another format, and that converting them makes them govern without writing them again. Offer the conversion in one interactive question, and on a yes follow the actual skill's `references/adr-discovery.md` from its Preview step: `actual adr normalize --all --dry-run --json` shown to the person before anything is written, prose decisions extracted into `--extracted` with `--no-model`, each open question (such as a status the file doesn't state) put to the person and passed with `--answers`, and `discover` again to confirm. Never pass `--yes` here: it writes every undecided decision as a draft, which doesn't govern. Signed in, `--push` saves the converted decisions to Actual AI, and runs only on the person's yes. From an agent's shell it saves each accepted one as a draft; add `--status accepted` only when the person chose to have them govern at once, and only when `actual adr normalize --help` lists `--status` (an older CLI saves them accepted, so ask before pushing with one). Report the rule files it wrote, and show any converted policy that reads wrong so the person can fix it with adr-draft's update.
 
 ### Many files written elsewhere
 
@@ -152,6 +152,8 @@ Show every draft in full, numbered in ranked order, each with a line naming what
 Signed out there's no status to pick: the ADRs written to `docs/adr/` are accepted, and a person who wants drafts signs in first, as adr-draft describes.
 
 Only when no such tool exists, fall back to a literal checkbox list, one `- [ ]` per draft, ask for the status in the same message when signed in, and end your turn on it.
+
+An option marked recommended guides the person's pick and is never an answer on its own. When nobody can answer, as in a headless run or one told to take the recommended options with nobody to ask, create the picks as drafts whatever the recommendation, so a person reviews each decision before it governs.
 
 Don't create anything until the person answers, or when they pick none.
 

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- adr-bootstrap and adr-draft no longer create accepted decisions when nobody is there to choose a status: a headless run, or one told to take the recommended options with nobody to ask, creates drafts for a person to publish. `actual adr normalize --push` is described as the CLI now runs it from an agent's shell, saving accepted ADRs as drafts unless the person chose `--status accepted`, which needs an Actual CLI release later than 0.19.0. See [The adr-bootstrap skill](https://docs.actual.ai/plugin/skills/adr-bootstrap#your-picks)
+
 ## [2.2.0] - 2026-12-01
 
 ### Added
