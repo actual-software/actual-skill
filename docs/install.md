@@ -53,8 +53,6 @@ actual plugin update
 
 The plugin brings the `actual`, `adr-draft` and `adr-bootstrap` skills, and `actual plugin update` (actual 0.19.0 or later) turns on its governance hooks. Your next Codex thread asks you to review them once: choose **Trust all and continue**, or trust them in `/hooks` (**Settings → Hooks** in the app). Until you trust them, the hooks don't run. They're added to your own `~/.codex/hooks.json`, after any hooks of yours, which stay as they are.
 
-If you already use the plugin (1.15.0 or earlier), actual 0.19.0 moves you over by itself. In the Codex thread where that happens, Actual's checks stop from the moment the background update swaps the plugin until that thread ends; no errors are shown. The next thread asks you once to trust the hooks, and the checks run again from there.
-
 Codex has no equivalent of Claude Code's plan-approval step for the plan check to run before, so it checks a plan when the turn that proposes it ends. You see the first draft of a plan that conflicts with your rules, and then you choose whether the agent revises it or you override the rule (see [Governance in Codex](reference.md#governance-in-codex)). Claude Code blocks a conflicting plan before you see it.
 
 When a thread starts, the CLI checks for a new version of itself and the plugin, waiting at most 20 seconds, and the new version runs from the next thread. A plugin update asks you to trust the hooks again only when it changes the hooks themselves; the changelog says when. To update by hand, run `actual plugin update`. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn the update off.
