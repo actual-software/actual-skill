@@ -579,7 +579,63 @@ adr_refresh_step() {
   ADR_REFRESH_STATE=ran
   # A cached "no refresh" this run disproves goes, so no later hook skips it.
   [ -n "$file" ] && [ -f "$file" ] && rm -f "$file" 2>/dev/null
+  adr_refresh_keep_unconnected
   return 0
+}
+
+# Signed in, why the refresh found no connected repository for this checkout
+# ("this directory has no origin remote", "<owner>/<repo> is not a connected
+# repository"). The CLI reports it once, as a problem, and any hook's refresh
+# may be the one that hears it, so it is kept per checkout for the session
+# start's note (docs_adr_without_rules_notice). A signed-in refresh that leaves
+# the rule files says nothing new while the reason stands; one that reads from
+# Actual AI, or a signed-out one, drops it.
+ADR_REFRESH_UNCONNECTED=""
+ADR_REFRESH_UNCONNECTED_LEAD='No connected repository to read decisions for: '
+adr_refresh_keep_unconnected() {
+  local file item reason=""
+  ADR_REFRESH_UNCONNECTED=""
+  file=$(cache_path adr-unconnected "$ADR_REFRESH_ROOT") || return 0
+  case "$ADR_REFRESH_REPORT" in
+    *"\"${ADR_REFRESH_UNCONNECTED_LEAD}"*)
+      while IFS= read -r item; do
+        case "$item" in
+          "${ADR_REFRESH_UNCONNECTED_LEAD}"*)
+            reason=${item#"$ADR_REFRESH_UNCONNECTED_LEAD"}
+            reason=${reason%", so the rule files were left as they are."}
+            ;;
+        esac
+      done <<EOF
+$(json_string_array_items "$ADR_REFRESH_REPORT" problems)
+EOF
+      if [ -n "$reason" ]; then
+        ADR_REFRESH_UNCONNECTED=$reason
+        store_cli_verdict "$file" "$reason"
+      fi
+      return 0
+      ;;
+  esac
+  case "$ADR_REFRESH_REPORT" in
+    *'"mode": "signed-in"'*|*'"mode":"signed-in"'*)
+      case "$ADR_REFRESH_REPORT" in
+        *'"kept": true'*|*'"kept":true'*) return 0 ;;
+      esac
+      ;;
+  esac
+  [ -f "$file" ] && rm -f "$file" 2>/dev/null
+  return 0
+}
+
+# The reason adr_refresh_keep_unconnected kept for this checkout, if any.
+adr_refresh_unconnected_reason() {
+  local file reason=""
+  if [ -n "$ADR_REFRESH_UNCONNECTED" ]; then
+    printf '%s' "$ADR_REFRESH_UNCONNECTED"
+    return 0
+  fi
+  file=$(cache_path adr-unconnected "$ADR_REFRESH_ROOT") || return 0
+  [ -f "$file" ] && IFS= read -r reason <"$file" 2>/dev/null
+  printf '%s' "$reason"
 }
 
 # Fails when tier $1 is tool and a hook started a refresh of this checkout less
@@ -916,7 +972,7 @@ upgrade_advice() {
 # version, which the upgrade advice names. Offered at a pause: the session
 # loses nothing it had before.
 docs_adr_without_rules_notice() {
-  local n="$1" state="$2" installed="${3:-}" lead ask
+  local n="$1" state="$2" installed="${3:-}" lead ask reason
   lead="This repository keeps ${n} decision file(s) under docs/adr/, but .actual/rules/ holds no rule files, so no plan or diff is checked against those decisions."
   ask="This does not need to interrupt the task in progress. Mention it once, at the end of your next reply, and ask the user whether they want it. Run nothing unless they say yes, and after a no, don't offer it again this session."
   case "$state" in
@@ -929,16 +985,26 @@ docs_adr_without_rules_notice() {
         "$ask" "$(upgrade_advice). Then check with: actual adr --help (it should name refresh)"
       ;;
     *)
-      if [ "$state" = ran ] && [ "$(extract_json_string_field "$ADR_REFRESH_REPORT" mode)" = signed-in ] \
-         && ! git -C "$ADR_REFRESH_ROOT" remote get-url origin >/dev/null 2>&1; then
+      # Signed in, the reason the refresh gave for finding no connected
+      # repository: no origin remote, read from git, or the one it reported.
+      reason=""
+      if [ "$state" = ran ] && [ "$(extract_json_string_field "$ADR_REFRESH_REPORT" mode)" = signed-in ]; then
+        if ! git -C "$ADR_REFRESH_ROOT" remote get-url origin >/dev/null 2>&1; then
+          reason="this directory has no origin remote"
+        else
+          reason=$(adr_refresh_unconnected_reason)
+          [ "$reason" = "this directory has no origin remote" ] && reason=""
+        fi
+      fi
+      if [ -n "$reason" ]; then
         cat <<EOF
 ${lead}
-Signed in, rule files come from this repository's decisions in Actual AI, but
-this checkout has no origin remote, so Actual AI has no connected repository to
-read them from. Rule files follow Actual AI here once an origin remote names a
-connected repository. Meanwhile \`actual adr check\` names what each file under
-docs/adr/ still needs to be normalized. Mention this to the user once, at a
-natural pause, and change none of those files without their yes.
+Signed in, rule files come from a connected repository's decisions in Actual
+AI, and none is this checkout's: ${reason}. Rule files follow Actual AI here
+once an origin remote names a connected repository. Meanwhile
+\`actual adr check\` names what each file under docs/adr/ still needs to be
+normalized. Mention this to the user once, at a natural pause, and change none
+of those files without their yes.
 EOF
       else
         cat <<EOF

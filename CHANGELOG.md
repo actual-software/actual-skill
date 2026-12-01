@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Signed in, in a checkout with no `origin` remote whose `docs/adr/` holds decision files and `.actual/rules/` none, the session-start note says the checkout has no origin remote, so Actual AI has no connected repository to read rule files from, and that `actual adr check` names what each file still needs. Before, it said rule files come from the repository's decisions in Actual AI, which can't happen there. See [Hooks](https://docs.actual.ai/plugin/hooks#the-rule-file-refresh)
+- Signed in, in a checkout whose `origin` remote Actual AI doesn't know as a connected repository, the same session-start note now gives the reason the refresh reported, such as "someone/elsewhere is not a connected repository", where it used to say rule files come from Actual AI. The refresh reports that reason once, so the hooks keep it for the checkout and drop it once a refresh reads from Actual AI. See [Hooks](https://docs.actual.ai/plugin/hooks#the-rule-file-refresh)
 
 ## [3.1.0] - 2026-12-01
 
