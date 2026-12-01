@@ -3133,6 +3133,17 @@ if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "No decision under docs/adr/ g
 else
   fail "the recommendation did not reach the agent as an offer" "status=$st ctx=$ctx"
 fi
+rm -rf "${WORK}/cache"
+st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=normalize)
+ctx=$(prompt_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "records decisions in another format" \
+   && printf '%s' "$ctx" | grep -qF "convert them with actual adr normalize" \
+   && printf '%s' "$ctx" | grep -qF "Don't offer the adr-bootstrap skill for them" \
+   && ! printf '%s' "$ctx" | grep -qF "drafts a first set of ADRs"; then
+  pass "ADRs in another format and no decision governing: an offer to normalize them, not adr-bootstrap"
+else
+  fail "the normalize recommendation did not reach the agent as an offer to convert" "status=$st ctx=$ctx"
+fi
 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=quoted >/dev/null
 if jq -e . < "${WORK}/out" >/dev/null 2>&1 \
    && prompt_context | grep -qxF '  docs/adr/0002 "draft".md: It has no ADR header.'; then
