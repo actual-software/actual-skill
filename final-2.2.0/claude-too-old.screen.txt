@@ -1,0 +1,42 @@
+
+ ▐▛███▛█   Claude Code v2.1.331
+▝▜██████▀  Sonnet 5.5 · Claude API
+ ▝▝   ▝▝   /home/user/workspace/repo/.amp/in/orb-backup/e2e/out/tui-rn-old/repo
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before executing,
+▎ runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  1 more notice hidden (ctrl+o to expand)
+  ⎿  SessionStart:startup says: This Actual plugin needs actual 0.19.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with "brew
+     update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again. To work here without Actual
+     for now, start your agent with ACTUAL_PLAN_GATE=off.
+
+● UserPromptSubmit operation blocked by hook:
+  This Actual plugin needs actual 0.19.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with "brew update && brew upgrade
+  actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again. To work here without Actual for now, start your
+  agent with ACTUAL_PLAN_GATE=off.
+
+  Original prompt: Read src/persistence/user_store.ts and tell me which architecture rule id you were given, if any.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Actual AI: 0 of 1 ADR added to context                                                                                                            [-]
+                                                tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and reattach for focus tracking
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Read src/persistence/user_store.ts and tell me which architecture rule id you were given, if any.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

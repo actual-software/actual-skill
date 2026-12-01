@@ -1,0 +1,21 @@
+== C4 CLI behind in a real Codex session: registry latest 0.19.0, npm takes 3 s
+e2e-rn.sh: line 168: kill: (3815535) - No such process
+    codex daemons for this home after restart: 0
+    actual --version before: actual 0.18.0
+  [t-cli] review prompt: no
+  [t-cli] CLI calls by plugin version:  14 v=2.2.0;
+  [t-cli] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-cli] codex plugin commands actual ran: codex plugin list --json|codex plugin marketplace list --json|codex plugin marketplace upgrade actual-ai|codex plugin list --json|
+  [t-cli] plugin upgrade ran at 15:10:33; hook CLI calls after it: 13 [ 2 v=2.2.0 --version; 5 v=2.2.0 adr; 2 v=2.2.0 impl-check; 1 v=2.2.0 plan-check; 2 v=2.2.0 rules; 1 v=2.2.0 session;]
+  [t-cli] hook errors on screen: 0
+    npm log: 15:10:30 npm install -g --prefix /home/user/workspace/repo/.amp/in/orb-backup/e2e/codex/out/rn-cli/home/.npm-global @actualai/actual@latest|; actual --version now: actual 0.19.0
+    registry seen by hook calls:      15 reg=http://127.0.0.1:18784/tags;
+    preflight update call: 15:10:30.018 v=2.2.0 host=codex update --auto --agent codex --budget 20 reg=http://127.0.0.1:18784/tags|
+== C4b next thread on the upgraded CLI
+  [t-cli-next] review prompt: no
+  [t-cli-next] CLI calls by plugin version:  14 v=2.2.0;
+  [t-cli-next] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-cli-next] codex plugin commands actual ran: 
+  [t-cli-next] hook errors on screen: 0
+    actual --version: actual 0.19.0; npm runs this thread: 1 total
+exit=0
