@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - The plugin's homepage, the CLI install offer and the `actual` skill's documentation list point to docs.actual.ai, and this repository's README and docs pages now link there. See [Install the CLI](https://docs.actual.ai/install-cli) and [Install the plugin](https://docs.actual.ai/install-plugin)
 
+## [2.2.1] - 2026-12-01
+
+### Changed
+- The `actual` skill's normalize steps answer the new `deciders` question as a string, and show the reason a `scope` question gives when Actual CLI found that a model's scope missed a path a policy names or reached only configuration or docs files. Needs an Actual CLI newer than 0.18.0 for those questions. See [actual adr normalize](https://docs.actual.ai/cli/adr#actual-adr-normalize)
+
 ## [2.2.0] - 2026-12-01
 
 ### Added
