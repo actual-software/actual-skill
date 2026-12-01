@@ -22,6 +22,10 @@
 #                no real escape -- must still block
 #   deny-escaped-backslash-escape  deny whose reason has an escaped backslash
 #                followed by a real \u0070 escape -- must still be refused
+#   deny-override-old / deny-override-bare  deny ending on the sentence that
+#                tells the user to type the override command, named as CLI
+#                0.18.0 names it or as later releases do (override_reason below);
+#                under --codex-hook the same reason in Codex's block
 #   notice       the subcommand exists, the material conforms but the CLI has a
 #                disclosure to make (partial coverage / round-limit pass): exit
 #                0, systemMessage only, no permissionDecision
@@ -227,6 +231,8 @@ subcommand="${1:-}"
 #   write          news, and the rule file really written under --root, so a
 #                  hook can be seen governing from the call that wrote it
 #   bootstrap      no decision governs: the adr-bootstrap recommendation
+#   normalize      no decision governs and a file isn't normalized: the
+#                  normalize recommendation
 #   quoted         an unnormalized list whose message holds quotes, backticks
 #                  and newlines, escaped as JSON escapes them
 #   problems       message null, and two problems, as a slow API leaves
@@ -268,6 +274,9 @@ if [ "$subcommand" = "adr" ] && [ "${2:-}" = "refresh" ]; then
     bootstrap)
       report '' false "  \"recommendation\": \"adr-bootstrap\",${nl}" \
         '"No decision under docs/adr/ governs yet. To draft this repository'"'"'s first ADRs, run the plugin'"'"'s `adr-bootstrap` skill: `actual adr create` writes each one you pick into docs/adr/."' '' ;;
+    normalize)
+      report '' true "  \"recommendation\": \"normalize\",${nl}" \
+        '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0001-use-kafka.md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes.\nNo decision under docs/adr/ governs yet, and 1 file there records decisions in another format. Convert it before drafting new ones: `actual adr normalize --all --dry-run` shows what it would write, and the same command without `--dry-run` writes it. The plugin'"'"'s `adr-bootstrap` skill can then draft ADRs for what it doesn'"'"'t cover."' '' ;;
     quoted)
       report '' true '' \
         '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0002 \"draft\".md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes."' '' ;;
@@ -507,6 +516,16 @@ if [ -n "${ACTUAL_TEST_CAPTURE:-}" ]; then
   printf '%s' "$payload" > "$ACTUAL_TEST_CAPTURE"
 fi
 
+# deny-override-old and deny-override-bare: a deny as hook_deny_reason writes it
+# for a session, ending on the sentence that tells the user to type the override
+# command, under the name CLI 0.18.0 prints (old) or the bare one later releases
+# print. The quoted plan is non-ASCII and names hooks/override-dialog.js, a path
+# holding `/override` that the gates must leave alone. JSON-string-escaped, as
+# the CLI prints it.
+override_name='/override'
+[ "$mode" = deny-override-old ] && override_name='/actual-cli:override'
+override_reason='CONFLICT R-001 (MUST): the handler writes SQL itself — rule: \"all persistence goes through the repository layer.\" — plan: \"Café: edit hooks/override-dialog.js so the dialog shows the rule — naïve ✓\"\nA revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `'"$override_name"' <rule-id> [code] [reason]` (or `'"$override_name"' all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
+
 if [ "$codex" -eq 1 ]; then
   reason='R-001 MUST: all persistence goes through the repository layer. The plan adds direct SQL in the handler.'
   codex_question='Which of these ADRs did you use this turn?\n\n- `cross-cutting-persistence-abc123`: Persistence\n\nAnswer with one command, then end your turn:\nactual rules report-use --claude-session test-session --turn 1-0123abcd --repo /repo --claim <adr>=<repo-relative-path>:<line>'
@@ -532,6 +551,7 @@ if [ "$codex" -eq 1 ]; then
     codex-block-notice-empty) printf '{"decision":"block","reason":"%s","systemMessage":""}\n' "$codex_question"; exit 0 ;;
     codex-block-notice-twice) printf '{"decision":"block","reason":"%s","systemMessage":"%s","systemMessage":"x"}\n' "$codex_question" "$codex_notice"; exit 0 ;;
     codex-claude-shape) mode=deny ;;
+    deny-override-old|deny-override-bare) printf '{"decision":"block","reason":"%s"}\n' "$override_reason"; exit 0 ;;
   esac
 fi
 
@@ -553,6 +573,10 @@ case "$mode" in
     ;;
   deny)
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"R-001 MUST: all persistence goes through the repository layer. The plan adds direct SQL in the handler."}}\n'
+    exit 0
+    ;;
+  deny-override-old|deny-override-bare)
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$override_reason"
     exit 0
     ;;
   ask-pass)
