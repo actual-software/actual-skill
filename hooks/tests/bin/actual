@@ -231,6 +231,8 @@ subcommand="${1:-}"
 #   write          news, and the rule file really written under --root, so a
 #                  hook can be seen governing from the call that wrote it
 #   bootstrap      no decision governs: the adr-bootstrap recommendation
+#   normalize      no decision governs and a file isn't normalized: the
+#                  normalize recommendation
 #   quoted         an unnormalized list whose message holds quotes, backticks
 #                  and newlines, escaped as JSON escapes them
 #   problems       message null, and two problems, as a slow API leaves
@@ -272,6 +274,9 @@ if [ "$subcommand" = "adr" ] && [ "${2:-}" = "refresh" ]; then
     bootstrap)
       report '' false "  \"recommendation\": \"adr-bootstrap\",${nl}" \
         '"No decision under docs/adr/ governs yet. To draft this repository'"'"'s first ADRs, run the plugin'"'"'s `adr-bootstrap` skill: `actual adr create` writes each one you pick into docs/adr/."' '' ;;
+    normalize)
+      report '' true "  \"recommendation\": \"normalize\",${nl}" \
+        '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0001-use-kafka.md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes.\nNo decision under docs/adr/ governs yet, and 1 file there records decisions in another format. Convert it before drafting new ones: `actual adr normalize --all --dry-run` shows what it would write, and the same command without `--dry-run` writes it. The plugin'"'"'s `adr-bootstrap` skill can then draft ADRs for what it doesn'"'"'t cover."' '' ;;
     quoted)
       report '' true '' \
         '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0002 \"draft\".md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes."' '' ;;
