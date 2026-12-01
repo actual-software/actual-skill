@@ -222,12 +222,13 @@ have_actual() {
   command -v actual >/dev/null 2>&1
 }
 
-# The oldest CLI release this plugin supports. 0.8.0 is the first whose
-# `session summary --json` returns the line the band above the prompt shows.
-# Raise it in the change that starts relying on a newer release, along with the
-# README's requirement. Below it, in a repository with rules, the hooks block
+# The oldest CLI release this plugin supports. 0.19.0 is the first with
+# `actual update --auto`, which preflight.sh runs as a session starts, and the
+# one that writes the Codex hooks (`actual plugin update`). Raise it in the
+# change that starts relying on a newer release, along with the requirement in
+# docs/install.md. Below it, in a repository with rules, the hooks block
 # (cli_block_message).
-MIN_CLI_VERSION=0.8.0
+MIN_CLI_VERSION=0.19.0
 
 # Seconds each `actual --version` a hook makes may take: the budget the mod
 # gives each of its own spawns (SPAWN_TIMEOUT_MS in register.js).
@@ -325,18 +326,7 @@ is_cli_usage_error() {
 
 # --- Versions the plugin needs ---
 #
-# MIN_CLI_VERSION above is the plugin's one minimum. Two features ask for a
-# newer CLI than it while it stays below them, and both stop mattering once it
-# is raised past them: Codex's hook contract (`--codex-hook`, CLI 0.15.0) and
-# rule files written with an ADR header v2 (CLI 0.9.0), which an older CLI
-# reads with the wrong scope without saying so. register.js repeats
-# ADR_V2_MIN_CLI in its own OLD CLI line and must be kept in step by hand.
-CODEX_HOOK_MIN_CLI=0.15.0
-ADR_V2_MIN_CLI=0.9.0
-
-# The first release with `actual self-update`, which upgrades the CLI however
-# it was installed. An older one is told the two install channels' commands.
-SELF_UPDATE_MIN_CLI=0.12.0
+# MIN_CLI_VERSION above is the plugin's one minimum for the hooks.
 
 # The installed CLI's version is a property of the binary, so it is cached on
 # disk, keyed by the binary's absolute path, instead of spawning
@@ -405,50 +395,6 @@ installed_cli_version() {
   [ "$status" -eq 0 ] || return "$status"
   [ -n "$file" ] && store_cli_verdict "$file" "$out"
   printf '%s' "$out"
-}
-
-# True when the file opens with an ADR header v2, by the rule the CLI's own parser
-# applies (frontmatter_end in actual-cli's src/rules/parse.rs, the source of truth:
-# read it before changing this). A leading UTF-8 BOM is ignored; the first line is
-# `---` once trailing whitespace is trimmed; a closing `---` follows; and no line
-# between them is an unindented ATX heading, because a block with a heading in it
-# is a markdown horizontal rule and the parser reads the file as v1. This plugin
-# still never parses YAML: it only finds the fences. Reads with builtins and stops
-# at the closing fence, so a v1 file (which starts with a `# ` title) costs one
-# `read` and nothing is spawned. Mirrored by hasV2Header in register.js.
-rules_file_has_v2_header() {
-  local line first=1 heading=0 hashes rest
-  while IFS= read -r line || [ -n "$line" ]; do
-    line=${line%$'\r'}
-    if [ "$first" = 1 ]; then
-      first=0
-      line=${line#$'\xef\xbb\xbf'}
-      line=${line%"${line##*[![:space:]]}"}
-      [ "$line" = '---' ] || return 1
-      continue
-    fi
-    case "$line" in [[:space:]]*) continue ;; esac
-    line=${line%"${line##*[![:space:]]}"}
-    [ "$line" = '---' ] && { [ "$heading" = 0 ]; return; }
-    hashes=${line%%[!#]*}
-    rest=${line:${#hashes}}
-    if [ "${#hashes}" -ge 1 ] && [ "${#hashes}" -le 6 ]; then
-      case "$rest" in ' '*) heading=1 ;; esac
-    fi
-  done <"$1"
-  return 1
-}
-
-# True when any rule file in the directory opens with an ADR header v2.
-rules_have_v2_header() {
-  local dir="$1" f
-  [ -d "$dir" ] || return 1
-  for f in "$dir"/*.md; do
-    [ -e "$f" ] || continue
-    # A file that cannot be opened is skipped, as the CLI skips it.
-    rules_file_has_v2_header "$f" 2>/dev/null && return 0
-  done
-  return 1
 }
 
 # --- The ADR refresh step (`actual adr refresh`) ---
@@ -862,17 +808,9 @@ cli_block_message() {
     return 0
   fi
   [ "$status" -eq 0 ] || return 1
-  if is_codex_host && version_older_than "$need" "$CODEX_HOOK_MIN_CLI"; then
-    need=$CODEX_HOOK_MIN_CLI
-  fi
-  # The file scan only runs for a CLI that cannot read the header.
-  if version_older_than "$need" "$ADR_V2_MIN_CLI" && version_older_than "$cur" "$ADR_V2_MIN_CLI" \
-     && rules_have_v2_header "$dir"; then
-    need=$ADR_V2_MIN_CLI
-  fi
   version_older_than "$cur" "$need" || return 1
   printf 'This Actual plugin needs actual %s or newer (you have %s). %s, then try again. %s' \
-    "$need" "$cur" "$(upgrade_advice "$cur")" "$OFF_SWITCH_ADVICE"
+    "$need" "$cur" "$(upgrade_advice)" "$OFF_SWITCH_ADVICE"
 }
 
 # The way out each block names, for a person who wants to work here without
@@ -902,14 +840,11 @@ install_advice() {
   printf '%s' 'Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual"'
 }
 
-# How to upgrade the installed CLI, version $1 (empty when unknown), as a
-# sentence without its full stop.
+# How to upgrade a CLI older than MIN_CLI_VERSION, as a sentence without its
+# full stop. Before 0.19.0, `actual self-update` on a Homebrew or npm install
+# only prints that tool's command, so name the commands themselves.
 upgrade_advice() {
-  if [ -n "$1" ] && ! version_older_than "$1" "$SELF_UPDATE_MIN_CLI"; then
-    printf '%s' 'Run "actual self-update"'
-  else
-    printf '%s' 'Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"'
-  fi
+  printf '%s' 'Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"'
 }
 
 # For a repository whose docs/adr/ holds decision files while .actual/rules/
@@ -928,8 +863,8 @@ docs_adr_without_rules_notice() {
         "$ask" "$(install_advice). Then check with: actual adr --help (it should name refresh)."
       ;;
     unsupported)
-      printf '%s\n\n%s\n\n%s.\n' "${lead} Writing them needs actual 0.17.0 or newer${installed:+ (you have ${installed})}." \
-        "$ask" "$(upgrade_advice "$installed"). Then check with: actual adr --help (it should name refresh)"
+      printf '%s\n\n%s\n\n%s.\n' "${lead} Writing them needs actual ${MIN_CLI_VERSION} or newer${installed:+ (you have ${installed})}." \
+        "$ask" "$(upgrade_advice). Then check with: actual adr --help (it should name refresh)"
       ;;
     *)
       cat <<EOF
@@ -1478,9 +1413,7 @@ OVERRIDE_COMMAND='/actual:override'
 
 # Print the Claude Code verdict or reason $1 with the command the CLI's denial
 # tells the user to type shown as OVERRIDE_COMMAND. The CLI prints the bare
-# `/override` from the release after 0.18.0, a rewrite that stays, and the
-# plugin's old name `/actual-cli:override` up to 0.18.0; that branch goes in the
-# change that raises GATES_MIN_CLI_VERSION to the later release.
+# `/override` from 0.19.0, MIN_CLI_VERSION.
 #
 # Only the CLI's own sentence changes: the last "Tell the user they can type"
 # in $1, through its "(see `actual check-override --help`)." The rule lines
@@ -1496,7 +1429,7 @@ OVERRIDE_COMMAND='/actual:override'
 show_override_command() {
   local LC_ALL=C
   local s="$1" start='Tell the user they can type `' end='(see `actual check-override --help`).'
-  local head rest sentence name from to out
+  local head rest sentence from to out
   head=${s%"$start"*}
   rest=${s#"$head"}
   if [ "$head" = "$s" ] || [ "${rest#*"$end"}" = "$rest" ]; then
@@ -1505,16 +1438,14 @@ show_override_command() {
   fi
   sentence="${rest%%"$end"*}${end}"
   rest=${rest#*"$end"}
-  for name in '/override' '/actual-cli:override'; do
-    from="\`${name} "
-    to="\`${OVERRIDE_COMMAND} "
-    out=""
-    while [ "${sentence#*"$from"}" != "$sentence" ]; do
-      out="${out}${sentence%%"$from"*}${to}"
-      sentence=${sentence#*"$from"}
-    done
-    sentence="${out}${sentence}"
+  from='`/override '
+  to="\`${OVERRIDE_COMMAND} "
+  out=""
+  while [ "${sentence#*"$from"}" != "$sentence" ]; do
+    out="${out}${sentence%%"$from"*}${to}"
+    sentence=${sentence#*"$from"}
   done
+  sentence="${out}${sentence}"
   printf '%s%s%s' "$head" "$sentence" "$rest"
 }
 

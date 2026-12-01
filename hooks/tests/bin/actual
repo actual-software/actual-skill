@@ -22,9 +22,8 @@
 #                no real escape -- must still block
 #   deny-escaped-backslash-escape  deny whose reason has an escaped backslash
 #                followed by a real \u0070 escape -- must still be refused
-#   deny-override-old / deny-override-bare  deny ending on the sentence that
-#                tells the user to type the override command, named as CLI
-#                0.18.0 names it or as later releases do (override_reason below);
+#   deny-override-bare  deny ending on the sentence that tells the user to
+#                type the override command, by its bare name (override_reason below);
 #                under --codex-hook the same reason in Codex's block
 #   notice       the subcommand exists, the material conforms but the CLI has a
 #                disclosure to make (partial coverage / round-limit pass): exit
@@ -168,7 +167,7 @@ if [ -n "${ACTUAL_TEST_REFUSE:-}" ]; then
       case "$ACTUAL_TEST_REFUSE" in
         silent) ;;
         plugin) echo "Your Actual plugin ${ACTUAL_PLUGIN_VERSION:-} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code." >&2 ;;
-        *) echo "actual ${ACTUAL_TEST_VERSION:-0.17.0} is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again." >&2 ;;
+        *) echo "actual ${ACTUAL_TEST_VERSION:-0.19.0} is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again." >&2 ;;
       esac
       exit 78 ;;
   esac
@@ -472,14 +471,12 @@ if [ -n "${ACTUAL_TEST_CAPTURE:-}" ]; then
   printf '%s' "$payload" > "$ACTUAL_TEST_CAPTURE"
 fi
 
-# deny-override-old and deny-override-bare: a deny as hook_deny_reason writes it
-# for a session, ending on the sentence that tells the user to type the override
-# command, under the name CLI 0.18.0 prints (old) or the bare one later releases
-# print. The quoted plan is non-ASCII and names hooks/override-dialog.js, a path
+# deny-override-bare: a deny as hook_deny_reason writes it for a session,
+# ending on the sentence that tells the user to type the override command, by
+# the bare name the CLI prints. The quoted plan is non-ASCII and names hooks/override-dialog.js, a path
 # holding `/override` that the gates must leave alone. JSON-string-escaped, as
 # the CLI prints it.
 override_name='/override'
-[ "$mode" = deny-override-old ] && override_name='/actual-cli:override'
 override_reason='CONFLICT R-001 (MUST): the handler writes SQL itself — rule: \"all persistence goes through the repository layer.\" — plan: \"Café: edit hooks/override-dialog.js so the dialog shows the rule — naïve ✓\"\nA revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `'"$override_name"' <rule-id> [code] [reason]` (or `'"$override_name"' all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
 
 if [ "$codex" -eq 1 ]; then
@@ -507,7 +504,7 @@ if [ "$codex" -eq 1 ]; then
     codex-block-notice-empty) printf '{"decision":"block","reason":"%s","systemMessage":""}\n' "$codex_question"; exit 0 ;;
     codex-block-notice-twice) printf '{"decision":"block","reason":"%s","systemMessage":"%s","systemMessage":"x"}\n' "$codex_question" "$codex_notice"; exit 0 ;;
     codex-claude-shape) mode=deny ;;
-    deny-override-old|deny-override-bare) printf '{"decision":"block","reason":"%s"}\n' "$override_reason"; exit 0 ;;
+    deny-override-bare) printf '{"decision":"block","reason":"%s"}\n' "$override_reason"; exit 0 ;;
   esac
 fi
 
@@ -531,7 +528,7 @@ case "$mode" in
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"R-001 MUST: all persistence goes through the repository layer. The plan adds direct SQL in the handler."}}\n'
     exit 0
     ;;
-  deny-override-old|deny-override-bare)
+  deny-override-bare)
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$override_reason"
     exit 0
     ;;

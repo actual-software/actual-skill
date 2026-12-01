@@ -747,9 +747,8 @@ async function rulesBriefAvailable($, sessionId, cwd) {
       timeoutMs: SPAWN_TIMEOUT_MS,
     });
     ok = run.exitCode === 0;
-    // The ADR header v2 capability marker (bootstrap.sh compares versions instead,
-    // in cli_block_message, and blocks the prompt first): the help of
-    // a CLI that parses the ADR header v2 names it.
+    // The ADR header v2 capability marker: the help of a CLI that parses the
+    // ADR header v2 names it.
     briefReadsV2.set(sessionId, ok && (run.stdout ?? '').includes(ADR_V2_MARKER));
   } catch {
     // Cannot start (no `actual` on PATH) or still running at the timeout. The
@@ -782,7 +781,7 @@ async function forgetNegativeProbe($) {
 // is ignored; the first line is `---` once trailing whitespace is trimmed; a
 // closing `---` follows; and no line between them is an unindented ATX heading,
 // because a block with a heading in it is a markdown horizontal rule and the
-// parser reads the file as v1. Mirrors rules_file_has_v2_header in bootstrap.sh.
+// parser reads the file as v1.
 function hasV2Header(text) {
   const lines = text.replace(/^\uFEFF/, '').split('\n').map((l) => l.replace(/\r$/, ''));
   if (lines[0].trimEnd() !== '---') return false;
@@ -795,9 +794,8 @@ function hasV2Header(text) {
 }
 
 // True when the rule files carry an ADR header v2 and the installed CLI cannot
-// read it, so a brief built from them would be wrong. The header test mirrors
-// rules_have_v2_header in bootstrap.sh; the CLI test is the `adr-header-v2`
-// marker here, where bootstrap.sh compares the version with ADR_V2_MIN_CLI.
+// read it, so a brief built from them would be wrong. The CLI test is the
+// `adr-header-v2` marker.
 // Silent for v1 repositories and for a CLI that names the marker. Call after
 // rulesBriefAvailable, which is what learns the marker.
 //
@@ -1031,8 +1029,7 @@ async function deliverBrief($, e, result, paths, ctx) {
     // Once a session, as the budget row is: the state holds for every later read.
     if (!v2Announced.has(sessionId)) {
       v2Announced.add(sessionId);
-      // 0.9.0 is ADR_V2_MIN_CLI in lib/bootstrap.sh, which the shell messages share;
-      // a bash variable cannot reach this file, so change both together.
+      // 0.9.0 is the first CLI that reads the v2 header.
       $.ui.log(row('OLD CLI', 'rules use ADR header v2; upgrade actual to 0.9.0+ for briefs'));
     }
     return withContext(result, await debugNote($, 'not briefed', 'the rule files use ADR header v2, which this CLI cannot read'));

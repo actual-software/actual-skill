@@ -1995,11 +1995,9 @@ test('a CLI without rules brief is probed once and spawned never', async (fire: 
   expect(spawns.filter((s) => s.argv.includes('--help')).length).toBe(1);
 });
 
-// --- ADR header v2 (AK-963): the mod's mirror of bootstrap.sh's version gate ---
+// --- ADR header v2 (AK-963): the mod's check of the CLI's adr-header-v2 marker ---
 //
-// The shell hooks and this mod each decide "v2 rule files, CLI too old to read
-// them" on their own, so each side needs its own tests; the shell ones live in
-// hooks/tests/run.sh. Each test names its own session, because the probe and the
+// Only the mod decides "v2 rule files, CLI too old to read them". Each test names its own session, because the probe and the
 // file check are cached per session.
 const V2_FILE = '---\nadr_id: persistence\nroot: .\n---\n# Persistence\n';
 const OLD_CLI_HELP = 'Usage: actual rules brief\n';
@@ -2153,8 +2151,7 @@ test('a v2 repository converted back is briefed again', async (fire: any, on: an
   expect(runs.length).toBe(1);
 });
 
-// What the CLI's parser accepts as a header (frontmatter_end in actual-cli):
-// the same cases as the shell suite's header table.
+// What the CLI's parser accepts as a header (frontmatter_end in actual-cli).
 const HEADER_CASES: Array<[string, string, boolean]> = [
   ['a UTF-8 BOM before the opening fence', '\uFEFF' + V2_FILE, true],
   ['trailing spaces on the fences', '---  \nadr_id: x\n--- \t\n# T\n', true],

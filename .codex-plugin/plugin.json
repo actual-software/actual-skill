@@ -34,7 +34,7 @@
     "termsOfServiceURL": "https://actual.ai/terms",
     "defaultPrompt": [
       "Set up Actual CLI for this repository.",
-      "Preview the ADR guidance Actual would add here.",
+      "Show which ADRs govern this repository.",
       "Diagnose why Actual CLI is failing."
     ],
     "brandColor": "#06E58B",

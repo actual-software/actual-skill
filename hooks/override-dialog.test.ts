@@ -12,9 +12,7 @@ const ROOT = '/repo'
 const RULES = '/repo/.actual/rules'
 const SESSION = 'session-1'
 
-// The names the CLI prints for the override command: CLI 0.18.0 and earlier
-// name the plugin's old command, later releases the bare one.
-const OLD_CLI = '/actual-cli:override'
+// The name the CLI prints for the override command.
 const NEW_CLI = '/override'
 
 // The sentence hook_deny_reason ends a session's denial on, naming the command
@@ -25,7 +23,7 @@ const instructions = (name: string) =>
 
 // The deny text as the CLI's hook_deny_reason writes it for a session, before
 // the gates relay it.
-function cliDenyText(ids: string[], revised = 'A revised plan is re-checked automatically.', name = OLD_CLI) {
+function cliDenyText(ids: string[], revised = 'A revised plan is re-checked automatically.', name = NEW_CLI) {
   const lines = ids.map(
     (id, i) => `${i % 2 ? 'CONFLICT' : 'DECISION'} ${id} (MUST): reason ${i} — rule: "statement" — plan: "span"`,
   )
@@ -35,7 +33,7 @@ function cliDenyText(ids: string[], revised = 'A revised plan is re-checked auto
 
 // The same text as plan-gate.sh and impl-gate.sh hand it to the mod, the
 // command shown as /actual:override (show_override_command in lib/bootstrap.sh).
-function denyText(ids: string[], revised?: string, name = OLD_CLI) {
+function denyText(ids: string[], revised?: string, name = NEW_CLI) {
   return cliDenyText(ids, revised, name).split(instructions(name)).join(instructions('/actual:override'))
 }
 
@@ -207,7 +205,7 @@ test('after Override, the dialog asks why with four codes and names typing "acce
   expect(w.asked.length).toBe(2)
   expect(w.asked[1].header).toBe('Why override')
   expect(w.asked[1].question).toBe(
-    'If the block is right and you\'re going ahead anyway, choose Other and type "accepted"; anything else typed there may be sent to your organization\'s admins (actual 0.14.0 or later), with anything that looks like a secret removed, so don\'t type one. Otherwise, why override?',
+    'If the block is right and you\'re going ahead anyway, choose Other and type "accepted"; anything else typed there may be sent to your organization\'s admins with anything that looks like a secret removed, so don\'t type one. Otherwise, why override?',
   )
   expect(labels(w.asked[1])).toEqual([
     'The check misread my change',
@@ -358,8 +356,8 @@ test('a deny from a CLI that cannot record an in-session override asks nothing',
   expect(w.asked).toEqual([])
 })
 
-// Both CLIs' whole sentences, as the gates relay them.
-for (const [label, name] of [["CLI 0.18.0's sentence", OLD_CLI], ["a later CLI's bare-name sentence", NEW_CLI]]) {
+// The CLI's whole sentence, as the gates relay it.
+for (const [label, name] of [["the CLI's bare-name sentence", NEW_CLI]]) {
   test(`${label}, relayed, raises the dialog, and revising drops its commands`, async ($, on) => {
     expect(cliDenyText(['R-AUTH-001'], undefined, name)).toContain(instructions(name))
     const w = world(on, {
@@ -487,16 +485,9 @@ test('a typed /actual:override reaches the CLI as exactly the bare /override and
   ])
 })
 
-test("the plugin's old name typed is left alone", async ($, on) => {
-  const w = world(on)
-  await $.prompt.submit({ text: `${OLD_CLI} all`, wait: false, origin: { kind: 'composer' } } as any)
-  expect(w.overrides).toEqual([])
-  expect(w.submitted.at(-1).context ?? []).toEqual([])
-})
-
 // The CLI's reply names the command as the CLI prints it; the agent reads it as
 // the user types it, and the reason the user typed stays as it was.
-for (const name of [OLD_CLI, NEW_CLI]) {
+for (const name of [NEW_CLI]) {
   test(`a typed override's reply naming ${name} reaches the agent naming /actual:override`, async ($, on) => {
     const said = (cmd: string) =>
       `The user overrode doc::R-AUTH-001 via ${cmd} (reason: see hooks/override-dialog.js). These rules will no longer ` +
@@ -515,7 +506,7 @@ test('a reply giving the syntax names /actual:override in both places', async ($
   const w = world(on, {
     cli: () => ({
       exitCode: 0,
-      stdout: nothing(`The user typed ${OLD_CLI} without naming a rule. Nothing was overridden. Tell them the syntax: ${OLD_CLI} <rule-id|all> [code] [reason].`),
+      stdout: nothing(`The user typed ${NEW_CLI} without naming a rule. Nothing was overridden. Tell them the syntax: ${NEW_CLI} <rule-id|all> [code] [reason].`),
     }),
   })
   await $.prompt.submit({ text: '/actual:override', wait: false, origin: { kind: 'composer' } } as any)
@@ -568,12 +559,12 @@ test('overrideOutcome: "all" that recorded the listed keys passes with a note', 
 
 test('overrideOutcome: a failure naming the command the CLI prints reaches the agent naming /actual:override', () => {
   const q = denialQuestion('plan', denyText(['R-A']), ['d::R-A'])!
-  const why = `The user typed ${OLD_CLI} without naming a rule. Nothing was overridden. Tell them the syntax: ${OLD_CLI} <rule-id|all> [code] [reason].`
+  const why = `The user typed ${NEW_CLI} without naming a rule. Nothing was overridden. Tell them the syntax: ${NEW_CLI} <rule-id|all> [code] [reason].`
   const failed = overrideOutcome(q, ['all'], [JSON.parse(nothing(why))])
   expect(failed.text).toContain(
     'Not recorded: The user typed /actual:override without naming a rule. Nothing was overridden. Tell them the syntax: /actual:override <rule-id|all> [code] [reason].',
   )
-  expect(failed.text).not.toContain(OLD_CLI)
+  expect(failed.text).not.toMatch(/(^|[^:])\/override\b/)
 })
 
 test('cliPrompt: the typed words after the bare command', () => {

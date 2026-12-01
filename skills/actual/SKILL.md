@@ -300,7 +300,7 @@ shapes and the wording; unset, everything behaves as in Claude Code.
 
 | Hook | Event | What differs from Claude Code |
 |------|-------|-------------------------------|
-| `preflight.sh` | `SessionStart` (all five sources) | The same, with `--agent codex` for the update, and a higher floor: Codex's hook contract (`--codex-hook`) needs actual 0.15.0 (`CODEX_HOOK_MIN_CLI`). On `compact` and `clear` it runs `actual rules brief --codex-session-start`, which resets what the session has been briefed, as the mod does in Claude Code |
+| `preflight.sh` | `SessionStart` (all five sources) | The same, with `--agent codex` for the update. On `compact` and `clear` it runs `actual rules brief --codex-session-start`, which resets what the session has been briefed, as the mod does in Claude Code |
 | `turn-start.sh` | `UserPromptSubmit` | `impl-check --codex-hook`, and the same prompt block. The refresh's news goes out as the same `additionalContext` shape, except on a prompt the CLI's own reply answers, when it waits for the next one. Unlike Claude Code, the CLI's reply is forwarded, and it is one of two shapes. After a check stopped the last turn, it is `additionalContext` handing the agent the conflicts with the user's message. For a typed `actual override <rule-id\|all> [code] [reason]` (or `/override`), the override is recorded and the reply is `{"continue":false,"stopReason":…}`, which keeps the prompt from the agent and tells the user what was overridden. The CLI records nothing when the hook's environment carries `CODEX_THREAD_ID` or `CODEX_SESSION_ID`, which the agent's own shell commands have |
 | `rules-brief.sh` | `PostToolUse` on `Bash`, `PreToolUse` on `Edit\|Write` | Codex has no Read tool. On `Bash` the CLI briefs the files a read-only command names (`cat`, `head`, `tail`, `sed -n`, `grep`, `rg`, `nl`, `wc` and similar, after a leading `cd`; no output redirection, no command substitution, at most two files). `Edit\|Write` is the alias Codex matches `apply_patch` by, and the CLI briefs the files the patch adds or updates, before it applies. No mod stands this down. The hook passes `--max-session-chars` (`ACTUAL_RULES_BRIEF_MAX_SESSION_CHARS`, default 48000) and the other four limits when they are plain numbers, and the CLI enforces the cap and says once when it is spent. The CLI's reply opens with a `systemMessage`, such as `Actual AI: briefed 2 ADRs · 7 rules · src/a.ts`, because Codex shows `additionalContext` to the model only and has no mod to write a transcript row; Codex shows the line to the user and keeps it out of the model's context. `ACTUAL_RULES_BRIEF_NOTICE=off` passes `--no-brief-notice`, which drops it |
 | `plan-gate.sh` | `Stop` | Codex has no `ExitPlanMode`. The hook runs on every `Stop` and `actual plan-check --codex-hook` reads the turn's mode and plan from the rollout at `transcript_path`: outside Plan mode it prints nothing. The hook passes `--codex-ask` (see `impl-gate.sh`), so a conflicting plan ends the turn with `{"continue":false,"stopReason":…}` and waits for the user. Without the flag it gets `{"decision":"block","reason":…}` and the agent revises it in the same turn. Either way the user has seen the first draft. Silent on a CLI the plugin cannot run on, which `impl-gate.sh` blocks on in the same `Stop` |
@@ -438,11 +438,7 @@ carrying `adr_id`, `root`, `paths` and the like. The plugin never parses it. It 
 govern a file. Files without a header are still the original format, and a repository
 can hold both.
 
-The CLI must be 0.9.0 or later to read the header. A repository with a headed rule
-file and an older CLI is blocked like a CLI below the plugin's minimum (see
-"Requirements"), with 0.9.0 named as the version it needs, because checks and briefs
-built from the wrong scope would mislead. The mod's briefing stands down silently (it
-logs one `OLD CLI` row a session). v1 repositories are not affected. The override
+Every CLI the plugin supports (see "Requirements") reads the header. v1 repositories are not affected. The override
 syntax `<doc-slug>::<rule-id>` is unchanged.
 
 ### Which repository root is governed
@@ -694,9 +690,8 @@ The hook always invokes `actual impl-check --claude-hook --rules-dir <dir>`, sam
 ### Requirements
 
 The hooks need the `actual` CLI at the version `MIN_CLI_VERSION` names in
-`hooks/lib/bootstrap.sh`, or newer. Two features need more while that minimum is
-below them: Codex's hook contract, 0.15.0 (`CODEX_HOOK_MIN_CLI`), and rule files with
-a YAML header (ADR header v2), 0.9.0 (`ADR_V2_MIN_CLI`). The installed version comes
+`hooks/lib/bootstrap.sh` (0.19.0, the first with `actual update --auto`), or newer.
+The installed version comes
 from `actual --version`, cached per binary under `~/.cache/actual-skill` and read
 again at every `SessionStart` and every prompt, so an upgrade is seen on the next
 turn. A `--version` that names no version, or is still running after
@@ -717,7 +712,7 @@ Reads, the session line and `SessionEnd` stay silent. The messages:
 
 - Missing: `Actual can't find the actual CLI on this session's PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.`
 - On `PATH` but `actual --version` fails: `The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.`
-- Too old: `This Actual plugin needs actual <min> or newer (you have <installed>). Run "actual self-update", then try again.` A CLI older than 0.12.0 (`SELF_UPDATE_MIN_CLI`) has no `self-update`, so it is told `Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"` instead.
+- Too old: `This Actual plugin needs actual <min> or newer (you have <installed>). Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again.` (Before 0.19.0, `actual self-update` only prints that command for a Homebrew or npm install.)
 - Missing while actual upgrades itself (`cli_upgrade_in_progress`: the CLI holds the flock on `<config dir>/self-update.lock` while npm or Homebrew runs, which may remove the binary for a moment): after one more look a second later, `The actual CLI is updating right now. Try again in a minute.`
 - Each of the first three ends with `To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.` (`OFF_SWITCH_ADVICE`).
 - From actual 0.19.0 the CLI makes the same call from its side: every hook call carries

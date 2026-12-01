@@ -245,8 +245,8 @@ gate_expect() {
 # (a refusal is the CLI's own line, which names the plugin's version).
 GATE_CASES="missing|NO_CLI=1|${GATE_MISSING}|${GATE_MISSING}
 cannot run|ACTUAL_TEST_MODE=cannot-run|${GATE_BROKEN}|${GATE_BROKEN}
-too old|ACTUAL_TEST_VERSION=0.7.9|This Actual plugin needs actual 0.8.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.|This Actual plugin needs actual 0.15.0 or newer (you have 0.7.9). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.
-CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.17.0|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.|actual 0.17.0 is no longer supported (minimum 0.18.0). Run \"actual self-update\", then try again.
+too old|ACTUAL_TEST_VERSION=0.18.0|This Actual plugin needs actual 0.19.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.|This Actual plugin needs actual 0.19.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.
+CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.0|actual 0.19.0 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.|actual 0.19.0 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.
 CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code."
 
 while IFS='|' read -r cond envs msg_claude msg_codex; do
@@ -273,8 +273,8 @@ while IFS='|' read -r cond envs msg_claude msg_codex; do
 done <<<"$GATE_CASES"
 
 # A warning the CLI logs before its refusal is not part of the message.
-gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.17.0 ACTUAL_TEST_REFUSE_WARN=1 >/dev/null
-want=$(gate_expect 'actual 0.17.0 is no longer supported (minimum 0.18.0). Run "actual self-update", then try again.' UserPromptSubmit)
+gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.0 ACTUAL_TEST_REFUSE_WARN=1 >/dev/null
+want=$(gate_expect 'actual 0.19.0 is no longer supported (minimum 0.20.0). Run "actual self-update", then try again.' UserPromptSubmit)
 [ "$(gate_shape)" = "$want" ] && pass "exit 78 after a logged warning: only the refusal line is shown" \
   || fail "exit 78 after a logged warning" "got=[$(gate_shape)]"
 
@@ -302,10 +302,9 @@ else
 fi
 
 # Controls: none of these is a version block, on any hook.
-GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.8.0
-claude|above the Codex floor on Claude Code|ACTUAL_TEST_VERSION=0.12.0
-codex|at the Codex floor|ACTUAL_TEST_VERSION=0.15.0
-claude|a pre-release of the minimum|ACTUAL_TEST_VERSION=0.8.0-rc.1
+GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.19.0
+codex|at the minimum|ACTUAL_TEST_VERSION=0.19.0
+claude|a pre-release of the minimum|ACTUAL_TEST_VERSION=0.19.0-rc.1
 claude|an unreadable version|ACTUAL_TEST_VERSION=unreadable
 claude|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error
 codex|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error"
@@ -323,32 +322,6 @@ while IFS='|' read -r chost cond envs; do
     esac
   done <<<"$GATE_HOOKS"
 done <<<"$GATE_CONTROLS"
-
-# Codex's floor is its own: a CLI Claude Code runs on blocks there. 0.12.0 is
-# also the first release with `actual self-update`, so it is told to run that;
-# an older one (0.8.5 and 0.7.9 above) gets the two channels' commands.
-st=$(gate_run codex turn-start.sh codex-userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_VERSION=0.12.0)
-want=$(gate_expect 'This Actual plugin needs actual 0.15.0 or newer (you have 0.12.0). Run "actual self-update", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.' UserPromptSubmit)
-[ "$(gate_shape)" = "$want" ] && pass "0.12.0 blocks a Codex prompt with the 0.15.0 floor" \
-  || fail "0.12.0 must block a Codex prompt" "got=[$(gate_shape)]"
-
-# ADR header v2 rule files raise the floor to 0.9.0, on both hosts' gates; a v1
-# repository on 0.8.x does not block (the controls above).
-V2_GATE_REPO="${WORK}/v2-gate"
-mkdir -p "${V2_GATE_REPO}/.actual/rules" && git -C "$V2_GATE_REPO" init -q
-printf -- '---\nid: persistence\n---\n# Persistence\n\n**R-001** MUST: go through the repository layer.\n' \
-  > "${V2_GATE_REPO}/.actual/rules/persistence.md"
-for pair in "plan-gate.sh pretooluse-plan-file.json PreToolUse" "impl-gate.sh stop-turn.json Stop" \
-            "turn-start.sh userpromptsubmit-turn.json UserPromptSubmit"; do
-  read -r script fixture event <<<"$pair"
-  st=$(gate_run claude "$script" "$fixture" "$V2_GATE_REPO" ACTUAL_TEST_VERSION=0.8.5)
-  want=$(gate_expect 'This Actual plugin needs actual 0.9.0 or newer (you have 0.8.5). Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again. To work here without Actual for now, start your agent with ACTUAL_PLAN_GATE=off.' "$event")
-  [ "$(gate_shape)" = "$want" ] && pass "v2 rule files on 0.8.5: ${script} blocks with the 0.9.0 floor" \
-    || fail "v2 rule files on 0.8.5: ${script}" "want=[$want] got=[$(gate_shape)]"
-  st=$(gate_run claude "$script" "$fixture" "$V2_GATE_REPO" ACTUAL_TEST_VERSION=0.9.0)
-  case "$(gate_shape)" in *'needs actual'*) fail "v2 rule files on 0.9.0: ${script} must not block" "$(gate_shape)" ;;
-    *) pass "v2 rule files on 0.9.0: ${script} does not block" ;; esac
-done
 
 # Off switches and repositories without rules: silent, with no CLI call, even
 # with no CLI at all.
@@ -510,7 +483,7 @@ first=$(gate_shape)
 ( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.7.9 bash "${HOOKS_DIR}/rules-brief.sh" < "${RESOLVED}/pretooluse-edit-governed.json" > "${WORK}/out" )
 edit=$(gate_shape)
 version_calls=$(grep -c '^--version$' "${WORK}/gate-calls")
-( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.8.0 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
+( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.19.0 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
 upgraded=$(gate_shape)
 if [ "${first%% *}" = block ] && [ "${edit%% *}" = deny ] && [ "$version_calls" = 1 ] && [ "$upgraded" = none ]; then
   pass "the version is read once per prompt and cached for the edit; an upgrade unblocks the next prompt"
@@ -2022,49 +1995,6 @@ for f in "${HOOKS_DIR}/plan-gate.sh" "${HOOKS_DIR}/impl-gate.sh" "${HOOKS_DIR}/p
 done
 
 echo
-echo "=== ADR header v2: what counts as a header ==="
-# The CLI's parser (frontmatter_end in actual-cli) is the rule; these are the same
-# cases as HEADER_CASES in register.test.ts, so the two implementations cannot
-# drift apart unnoticed.
-HDR="${WORK}/hdr.md"
-check_header() {
-  local name="$1" want="$2" got=no
-  # shellcheck disable=SC1090
-  ( . "${HOOKS_DIR}/lib/bootstrap.sh"; rules_file_has_v2_header "$HDR" ) && got=yes
-  if [ "$got" = "$want" ]; then pass "header check, ${name}: ${want}"; else fail "header check, ${name}: want ${want}, got ${got}" "$(od -c "$HDR" | head -3)"; fi
-}
-printf '\xef\xbb\xbf---\nadr_id: x\n---\n# T\n' > "$HDR";                 check_header "a UTF-8 BOM before the opening fence" yes
-printf -- '---  \nadr_id: x\n--- \t\n# T\n' > "$HDR";                       check_header "trailing spaces on the fences" yes
-printf '\xef\xbb\xbf---\r\nadr_id: x\r\n---\r\n# T\r\n' > "$HDR";        check_header "CRLF line endings and a BOM together" yes
-printf -- '---\n---\n# T\n' > "$HDR";                                        check_header "an empty header" yes
-printf -- '---\n#not a heading\nadr_id: x\n---\n# T\n' > "$HDR";            check_header "a # comment line in the YAML" yes
-printf -- '---\nnote: |\n  # not a heading\n---\n# T\n' > "$HDR";           check_header "an indented heading-like line in the YAML" yes
-printf -- '---\nadr_id: x\n---' > "$HDR";                                    check_header "a closing fence with no final newline" yes
-printf -- '---\nadr_id: x\n# T\n' > "$HDR";                                  check_header "no closing fence" no
-printf -- '---\n# Title\n---\nbody\n' > "$HDR";                             check_header "a horizontal rule block holding a heading" no
-printf -- '---\n\n# Title\n\n### Rules\n' > "$HDR";                         check_header "a rule file that merely opens with a rule line" no
-printf -- '\n---\nadr_id: x\n---\n' > "$HDR";                               check_header "a leading blank line before the fence" no
-printf -- ' ---\nadr_id: x\n---\n' > "$HDR";                                 check_header "an indented opening fence" no
-printf -- '# Persistence\n\n### Rules\n' > "$HDR";                           check_header "a v1 title" no
-: > "$HDR";                                                                   check_header "an empty file" no
-
-# An unreadable rule file is skipped, silently, and does not hide a header in the
-# next one (the CLI records it and keeps discovering).
-UNREADABLE="${WORK}/unreadable-rules"; mkdir -p "$UNREADABLE"
-printf '# A\n' > "${UNREADABLE}/a.md"; chmod 000 "${UNREADABLE}/a.md"
-printf -- '---\nadr_id: x\n---\n# B\n' > "${UNREADABLE}/b.md"
-err=$( . "${HOOKS_DIR}/lib/bootstrap.sh"; rules_have_v2_header "$UNREADABLE" 2>&1 >/dev/null ); st=0
-( . "${HOOKS_DIR}/lib/bootstrap.sh"; rules_have_v2_header "$UNREADABLE" ) 2>/dev/null || st=$?
-if [ "$(id -u)" = 0 ]; then
-  pass "an unreadable rule file is skipped (skipped: running as root, chmod 000 is readable)"
-elif [ "$st" = 0 ] && [ -z "$err" ]; then
-  pass "an unreadable rule file is skipped, silently, and a later v2 file is still found"
-else
-  fail "an unreadable rule file should be skipped" "status=$st stderr=$err"
-fi
-chmod 644 "${UNREADABLE}/a.md"
-
-echo
 echo "=== per-binary version cache ==="
 # The installed version is cached per binary (installed_cli_version): a hit
 # spawns nothing, garbage or a binary newer than the entry is read again.
@@ -2105,15 +2035,13 @@ rm -rf "${WORK}/cache"
 
 echo
 echo "=== The override command in a relayed denial ==="
-# A Claude Code denial ends on the CLI's sentence telling the user what to type:
-# `/actual-cli:override` up to CLI 0.18.0, the bare `/override` after it. Both
-# gates relay it naming `/actual:override`, the command Claude Code registers for
+# A Claude Code denial ends on the CLI's sentence telling the user what to type,
+# the bare `/override`. Both gates relay it naming `/actual:override`, the command Claude Code registers for
 # this plugin, and change nothing else: the quoted plan, non-ASCII and naming the
 # path hooks/override-dialog.js, comes through byte for byte. Under Codex the
 # reply goes out as the CLI wrote it.
-OLD_SAID='A revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `/actual-cli:override <rule-id> [code] [reason]` (or `/actual-cli:override all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
 SAID='A revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `/actual:override <rule-id> [code] [reason]` (or `/actual:override all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
-for cli in old bare; do
+for cli in bare; do
   mode="deny-override-${cli}"
   wrote=$(ACTUAL_TEST_MODE="$mode" bash "${TESTS_DIR}/bin/actual" plan-check --claude-hook < /dev/null \
     | jq -r '.hookSpecificOutput.permissionDecisionReason')
@@ -2149,8 +2077,9 @@ done
 
 # Only the last sentence is the CLI's own: a plan that copies it, as an agent's
 # plan may, keeps its copy.
+BARE_SAID=${SAID//\/actual:override/\/override}
 copy='plan: \"Tell the user they can type `/override all` (see `actual check-override --help`).\"'
-got=$( . "${HOOKS_DIR}/lib/bootstrap.sh"; show_override_command "${copy}"'\n'"${OLD_SAID}" )
+got=$( . "${HOOKS_DIR}/lib/bootstrap.sh"; show_override_command "${copy}"'\n'"${BARE_SAID}" )
 if [ "$got" = "${copy}"'\n'"${SAID}" ]; then
   pass "a copy of the sentence in the quoted plan keeps its command; the CLI's last sentence changes"
 else
@@ -2840,7 +2769,7 @@ for hook in turn-start preflight; do
   KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$blocked" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=news ACTUAL_TEST_VERSION=0.7.0 >/dev/null
   blocked_out=$(cat "${WORK}/out")
   KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$next" "$REPO_WITH_RULES" >/dev/null
-  if printf '%s' "$blocked_out" | grep -qF "needs actual 0.8.0 or newer" \
+  if printf '%s' "$blocked_out" | grep -qF "needs actual 0.19.0 or newer" \
      && ! printf '%s' "$blocked_out" | grep -q "wrote 1 rule file" \
      && [ "$(grep -o 'wrote 1 rule file' "${WORK}/out" | wc -l | tr -d ' ')" = 1 ]; then
     pass "${hook}: a version block keeps the refresh's news, and the next ${hook} hands it on once"
@@ -2947,8 +2876,8 @@ else
 fi
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.17.0 or newer (you have 0.16.0)." \
-   && printf '%s' "$ctx" | grep -qF 'Run "actual self-update"' && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.0 or newer (you have 0.16.0)." \
+   && printf '%s' "$ctx" | grep -qF 'npm install -g @actualai/actual@latest' && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
   pass "docs/adr/, no rule files, a CLI without the refresh: the upgrade offer at a pause, naming the version"
 else
   fail "the old-CLI docs/adr/ notice is wrong" "status=$st ctx=$ctx"
@@ -3026,7 +2955,7 @@ fi
 rm -rf "${WORK}/cache"
 st=$(run_codex "$PF" "$CX_START" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.17.0" \
+if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.0" \
    && ! printf '%s' "$ctx" | grep -qE 'AskUserQuestion|Bash tool'; then
   pass "Codex docs/adr/ notice: the upgrade offer names no Claude Code tool"
 else
