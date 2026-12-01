@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-01
+
+### Changed
+- adr-bootstrap reads `.claude/rules/` as decisions the repository has. It offers to convert adr-bot's ADRs with `actual adr normalize --legacy` and drafts an ADR for each hand-written rule that states an architectural rule, naming the file it came from. Whenever it or adr-draft removes, moves or replaces a decision, it names that decision's `.claude/rules/` copy and offers to remove it in the same question, so the agent doesn't keep reading a rule the ADR replaced. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap#decisions-you-already-have)
+
 ## [2.1.3] - 2026-12-01
 
 ### Changed

@@ -209,6 +209,8 @@ actual adr delete <id> --json
 
 Signed out, it removes the file and its rule file, and says so when git never tracked the file and can't bring it back. Signed in, it archives the decision, as Delete does in the web app; run `actual adr refresh` to remove its rule file now, leaving any `create --all` it names to the next section. Exit 3 means no ADR has that id, or signed in, that the decision's state doesn't allow it.
 
+A copy of the decision can also live under `.claude/rules/`, which Claude Code reads into every session: the file `actual adr discover --json` lists in the ADR's `legacy_files` (adr-bot's copy, named for its id), or a hand-written rule that states the same thing. `delete` doesn't touch that folder. When you show the ADR before deleting it, look there, name any copy, and ask in the same question whether to remove it too. Remove it only on a yes, with `git rm` when git tracks it. Do the same when the person asks you to remove or replace old ADR files by hand.
+
 ## Files in docs/adr/ that Actual AI doesn't have
 
 Signed in, `actual adr refresh` can list decision files under `docs/adr/` that aren't in Actual AI yet and say `actual adr create --all` sends them. They're the person's files: ones a signed-out `create` wrote before they signed in, or ones the repository already kept. Never run `create --all` on your own, from that message or for any other reason. Ask the person first, in an interactive question where you have the tool (`AskUserQuestion` in Claude Code) and otherwise in your reply, ending your turn on it. Say that it sends their `docs/adr/` files to Actual AI and name the files, which `actual adr refresh --json` lists under `create_all`, then run it only after a yes:
