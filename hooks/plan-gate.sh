@@ -42,6 +42,12 @@ if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
   exit 0
 fi
 
+# The CLI's ADR refresh, so the plan is judged against rule files in step
+# (lib/bootstrap.sh). Its news waits for the next prompt: a PreToolUse answer's
+# context does not reach the model once the call goes on to the plan's approval,
+# and Codex's Stop reply takes nothing beside a verdict.
+adr_refresh_first turn
+
 # The Codex path: same checks, Stop-shaped output, and silent wherever
 # impl-gate.sh speaks for both gates.
 if is_codex_host; then
@@ -56,9 +62,10 @@ if is_codex_host; then
   cd "$repo_root" 2>/dev/null || true
 
   ask=$(codex_ask_flag)
-  # Split on purpose: codex_ask_flag prints fixed flags.
+  rank=$(rank_flag)
+  # Split on purpose: codex_ask_flag and rank_flag print fixed flags.
   # shellcheck disable=SC2086
-  verdict=$(printf '%s' "$payload" | actual plan-check --codex-hook $ask --rules-dir "$dir" 2>"$stderr_file")
+  verdict=$(printf '%s' "$payload" | actual plan-check --codex-hook $ask $rank --rules-dir "$dir" 2>"$stderr_file")
   status=$?
   case "$status" in
     0) forward_codex_reply "$verdict" "block notice stop" ;;
@@ -120,7 +127,11 @@ trap 'rm -f "$stderr_file"' EXIT
 repo_root=$(resolve_repo_root)
 cd "$repo_root" 2>/dev/null || true
 
-verdict=$(printf '%s' "$payload" | actual plan-check --claude-hook --rules-dir "$dir" 2>"$stderr_file")
+# ACTUAL_GATE_RANK=off skips the stage-2 rank before the judge (see rank_flag).
+rank=$(rank_flag)
+# Split on purpose: rank_flag prints a fixed flag or nothing.
+# shellcheck disable=SC2086
+verdict=$(printf '%s' "$payload" | actual plan-check --claude-hook $rank --rules-dir "$dir" 2>"$stderr_file")
 status=$?
 take_telemetry_debug_line "$stderr_file"
 
@@ -151,7 +162,8 @@ case "$status" in
         emit_pretooluse_notice \
           "Actual plan governance received a verdict it could not safely interpret (it contained an escaped character sequence or a duplicate permissionDecision key); this plan was not checked against .actual/rules/."
       elif is_deny_decision "$trimmed"; then
-        printf '%s\n' "$verdict"
+        # The command it tells the user to type, as the plugin names it.
+        printf '%s\n' "$(show_override_command "$verdict")"
       elif has_system_message "$trimmed" && ! has_permission_decision "$trimmed"; then
         # A bare notice -- partial-coverage or round-limit disclosure, for
         # example -- carries no permission decision at all, so forwarding it

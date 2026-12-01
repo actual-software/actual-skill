@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [2.1.0] - 2026-12-01
+
+### Changed
+- When `docs/adr/` holds ADRs in another format, the plugin offers to convert them with `actual adr normalize` instead of offering `adr-bootstrap`, which drafted them again beside the originals. The `adr-bootstrap` skill now converts those files first, after a dry run and only on your yes, and drafts only decisions they don't already cover. The offer to convert needs Actual CLI newer than 0.18.0; with an older CLI, `adr-bootstrap` still converts first when it runs. See [ADRs in another format](https://docs.actual.ai/plugin/skills/adr-bootstrap#adrs-in-another-format)
+- When `docs/adr/` holds many files written elsewhere, such as hundreds a tool generated, `adr-bootstrap` offers a foundation set drafted from them as well as converting them all. The drafts name the files they came from, and once they're created it offers to move the originals out of `docs/adr/` with `git mv`, only on your yes. See [ADRs in another format](https://docs.actual.ai/plugin/skills/adr-bootstrap#adrs-in-another-format)
+
+## [2.0.0] - 2026-12-01
+
+### Changed
+- The plugin's ids follow its name: plugin `actual-cli` is now `actual`, marketplace `actual-cli-skills` is now `actual-ai`, and the repository is `actual-software/actual-plugin`. See [Install the plugin](https://docs.actual.ai/install-plugin)
+- The override command is `/actual:override`, and the checks' denials name it that way whichever Actual CLI wrote them. See [Slash command](https://docs.actual.ai/plugin/slash-command) and [Hooks](https://docs.actual.ai/plugin/hooks)
+- The drafting skills run as `/actual:adr-draft` and `/actual:adr-bootstrap` in Claude Code. See [The adr-draft skill](https://docs.actual.ai/plugin/skills/adr-draft) and [The adr-bootstrap skill](https://docs.actual.ai/plugin/skills/adr-bootstrap)
+- The `actual` and `adr-draft` skills show a signed-out rule id with eight hex digits of the decision id, such as `R-0B6F2A1E-001`, the form Actual CLI 0.18.0 prints and `actual adr update` takes. Needs Actual CLI 0.18.0. See [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions) and [The actual skill](https://docs.actual.ai/plugin/skills/actual)
+
+## [1.15.0] - 2026-11-29
+
+### Changed
+- The plan and implementation gates rank the candidate rules before they judge. With Actual CLI 0.18.0 or later, `plan-check` and `impl-check` run from the gates ask your configured model to score the rules their first pass found, whenever it found more than the check judges, and the judge then reads only the rules that scored as applying: over 25 merged pull requests, a larger share of the rules judged were ones that govern the change. The rank keeps to 35 seconds and falls back to the first pass when it misses, and the gates' hook timeout is now 200 seconds (was 180) to make room for it. Set `ACTUAL_GATE_RANK=off` to skip the rank and keep the judge as each check's only model call. See [Settings](https://docs.actual.ai/plugin/settings) and [Hooks](https://docs.actual.ai/plugin/hooks)
+
+## [1.14.0] - 2026-11-27
+
+### Added
+- Before anything else, every hook except the session-end one brings `.actual/rules/` in step with your decisions, the accepted ADRs in `docs/adr/` signed out and your decisions in Actual AI signed in, so a newly published decision reaches the checks and briefing within minutes. On tool calls it runs at most once every five minutes per repository. `ACTUAL_ADR_REFRESH=off` turns it off and `ACTUAL_ADR_REFRESH_EVERY` sets the interval in seconds. Needs Actual CLI 0.17.0; signed in, a repository whose decisions Actual AI can't read within a second keeps its rule files until the CLI release that reads only what changed. See [Hooks](https://docs.actual.ai/plugin/hooks#the-rule-file-refresh)
