@@ -75,7 +75,7 @@ run_hook() {
   # per-binary cache cannot see, so every run starts cold unless it pins a cache.
   [ -n "${KEEP_CACHE:-}" ] || rm -rf "${WORK}/cache"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION \
+    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
         -u ACTUAL_UNATTENDED -u CLAUDE_PLUGIN_OPTION_UNATTENDED \
         PATH="${TESTS_DIR}/bin:${PATH}" \
         CLAUDE_PROJECT_DIR="$project_dir" \
@@ -96,7 +96,7 @@ run_hook_no_cli() {
   local status workdir="$PWD"
   [ -d "$project_dir" ] && workdir="$project_dir"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION \
+    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
         -u ACTUAL_UNATTENDED -u CLAUDE_PLUGIN_OPTION_UNATTENDED \
         PATH="${WORK}/empty-bin:/usr/bin:/bin" \
         CLAUDE_PROJECT_DIR="$project_dir" \
@@ -115,7 +115,7 @@ run_hook_cwd() {
   local status
   [ -n "${KEEP_CACHE:-}" ] || rm -rf "${WORK}/cache"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION \
+    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
         -u ACTUAL_UNATTENDED -u CLAUDE_PLUGIN_OPTION_UNATTENDED \
         PATH="${TESTS_DIR}/bin:${PATH}" \
         CLAUDE_PROJECT_DIR="$project_dir" \
@@ -874,6 +874,24 @@ if grep -Fxq -- '--claude-hook' "${CAPTURE_TURN}.argv" \
   pass "CLI is invoked with --claude-hook (no --turn-start) and the rules dir impl-gate.sh uses"
 else
   fail "turn-start argv wrong" "argv=$(cat "${CAPTURE_TURN}.argv" 2>/dev/null)"
+fi
+
+# The CLI ranks the session's rules against the first prompt itself, in a
+# detached child it starts from this same call. That needs the prompt, so the
+# envelope reaches it unaltered, and ACTUAL_PROMPT_RANK, which turns the rank
+# off, so the hook must neither drop nor set it.
+if [ "$(jq -r '.prompt' "$CAPTURE_TURN" 2>/dev/null)" = "Add a repository layer for orders." ] \
+   && [ "$(cat "${CAPTURE_TURN}.prompt-rank" 2>/dev/null)" = "unset" ]; then
+  pass "turn-start hands the CLI the prompt, and leaves ACTUAL_PROMPT_RANK unset by default"
+else
+  fail "turn-start changed what the CLI needs to rank the prompt" "captured=$(cat "$CAPTURE_TURN" 2>/dev/null) rank=$(cat "${CAPTURE_TURN}.prompt-rank" 2>/dev/null)"
+fi
+rm -f "$CAPTURE_TURN" "${CAPTURE_TURN}.argv"
+st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "${RESOLVED}/userpromptsubmit-turn.json" "$REPO_WITH_RULES" ACTUAL_TEST_MODE=allow ACTUAL_TEST_CAPTURE="$CAPTURE_TURN" ACTUAL_PROMPT_RANK=off)
+if [ "$st" = "0" ] && [ "$(cat "${CAPTURE_TURN}.prompt-rank" 2>/dev/null)" = "off" ]; then
+  pass "ACTUAL_PROMPT_RANK=off reaches the CLI, which is what turns the prompt rank off"
+else
+  fail "ACTUAL_PROMPT_RANK did not reach the CLI" "status=$st rank=$(cat "${CAPTURE_TURN}.prompt-rank" 2>/dev/null)"
 fi
 
 # The capture holds argv after the subcommand. A CLI with no plan-check refuses
