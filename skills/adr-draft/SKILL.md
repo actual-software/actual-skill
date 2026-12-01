@@ -143,7 +143,7 @@ Don't create, change or remove anything until the person answers, or when they d
 
 ### Drafts handed over by adr-bootstrap
 
-The adr-bootstrap skill drafts a repository's foundation set to these rules and asks the person which to create. When it hands over the drafts the person picked, with the status they chose when signed in, that pick is their answer, so don't ask again. Create each one as below, in the order given and with the content the person saw, then check and report them together.
+The adr-bootstrap skill drafts a repository's foundation set to these rules and asks the person which to create. When it hands over the drafts the person picked, with the status they chose when signed in, that pick is their answer, so don't ask again. A status nobody chose, such as a recommended option taken in a run with nobody to ask, isn't one: create those as drafts, leaving out `--status accepted`. Create each one as below, in the order given and with the content the person saw, then check and report them together.
 
 ## Create the ADR
 
@@ -178,7 +178,7 @@ actual adr create "<title>" \
   --json
 ```
 
-Pass `--status accepted` only for an ADR the person chose to accept. Without it, the CLI saves a draft from an agent's shell. Never add it on your own. Leave out `--deciders`, which only a signed-out `create` takes.
+Pass `--status accepted` only for an ADR the person chose to accept. Without it, the CLI saves a draft from an agent's shell. Never add it on your own, and never because an option was labelled recommended while nobody was there to pick it. Leave out `--deciders`, which only a signed-out `create` takes.
 
 Create one ADR per command, and read each result before the next:
 

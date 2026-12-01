@@ -72,7 +72,7 @@ An `accepted` decision governs at once; a `draft` waits. The status comes from t
 ## Actual AI users
 
 - ADRs merged into the repository through the context file sync show as `synced`. The CLI never rewrites them; changes belong in Actual AI.
-- Once an unmanaged ADR is normalized, `actual adr normalize <file> --push` (signed in) saves it to Actual AI, as `actual adr create --file` does. The pair is renamed to the sync's names, and the sync owns it from then on. Ask before pushing: it publishes to the user's organization.
+- Once an unmanaged ADR is normalized, `actual adr normalize <file> --push` (signed in) saves it to Actual AI, as `actual adr create --file` does. From an agent's shell, a CLI whose `normalize --help` lists `--status` saves an accepted ADR as a draft for the user to publish; pass `--status accepted` only when the user chose to have it govern at once. A decision saved as accepted has its pair renamed to the sync's names, and the sync owns it from then on; a draft keeps its files. Ask before pushing: it saves to the user's organization, and an older CLI saves an accepted ADR as accepted.
 
 ## Provenance
 
