@@ -691,7 +691,7 @@ The hook always invokes `actual impl-check --claude-hook --rules-dir <dir>`, sam
 ### Requirements
 
 The hooks need the `actual` CLI at the version `MIN_CLI_VERSION` names in
-`hooks/lib/bootstrap.sh` (0.19.0, the first with `actual update --auto`), or newer.
+`hooks/lib/bootstrap.sh` (0.19.1, the first whose override dialog and check rows name the broken decision), or newer.
 The installed version comes
 from `actual --version`, cached per binary under `~/.cache/actual-skill` and read
 again at every `SessionStart` and every prompt, so an upgrade is seen on the next
@@ -752,12 +752,13 @@ repo.
 - **An explicit, recorded override.** A human — never the agent — clears a rule.
   When a gate denies, the plugin's mod (`hooks/override-dialog.js`, wired in
   `hooks/register.js`) asks the user in Claude Code's own select dialog:
-  revise to conform (first, and recommended), or override all the blocking
-  rules (single rules are overridden by typing the command). After an
+  **Fix it** (first, and recommended), or **Keep my changes** / **Keep my
+  plan**, which records an exception for all the blocking rules (single rules
+  are overridden by typing the command). After an
   override, a second question asks why, and the choice becomes the override's
   code: the check misread the change (`misread`), the ADR doesn't apply here
   (`not-here`), the ADR is wrong (`adr-wrong`), or it is out of date
-  (`adr-outdated`). The user types `accepted` under Other when the block is
+  (`adr-outdated`). The user types `accepted` under "Type something." when the block is
   right and they are going ahead anyway; anything else typed there is kept as
   the reason, which actual 0.14.0 or later stores with the code `other` and
   may send to Actual with anything that looks like a secret removed, so the
@@ -794,9 +795,11 @@ repo.
   stored as `other`; `--reason` is required through v0.12.0; it refuses to run non-interactively; `plan-check-override` is a backward-compatible alias;
   pass `--repo`/`--rules-dir` if you are not in the repo the denial came from).
   An overridden rule is excluded from judging from then on regardless of plan
-  or diff text — by both commands, since they share session state — and every
-  subsequent round says so in a non-blocking notice — an override is visible,
-  never a silent bypass. Each override is recorded with `source`
+  or diff text — by both commands, since they share session state. An
+  override from the dialog or a typed command is announced when it is made;
+  one from a terminal is announced once, at the session's next check, and the
+  session summary counts every exception — an override is visible, never a
+  silent bypass. Each override is recorded with `source`
   (`session_dialog`, `session_prompt` or `terminal`) and `gate` (`plan`,
   `impl`, or `both`).
 - **A round limit, tracked per rule.** After `--max-rounds` (default 3, or

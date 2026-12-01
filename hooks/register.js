@@ -85,7 +85,9 @@
 import {
   offersOverride,
   blockingCall,
-  parseBlocking,
+  parseListing,
+  blockedDetail,
+  oneLine,
   denialQuestion,
   readAnswer,
   REASON_QUESTION,
@@ -413,7 +415,7 @@ function names(files) {
 //
 // The state is padded to the longest of them, which is why the detail and the
 // files line up across rows of different kinds.
-const STATE_WIDTH = 9;
+const STATE_WIDTH = 11;
 
 function row(state, detail, files) {
   const columns = [state.padEnd(STATE_WIDTH), detail];
@@ -1335,8 +1337,71 @@ async function sessionSummary($, sessionId, rulesDir, repoRoot) {
     { cwd: repoRoot, timeoutMs: SPAWN_TIMEOUT_MS, env: await cliEnv($) }
   );
   if (run.exitCode !== 0) return null;
-  const { line } = JSON.parse(run.stdout);
-  return line === null || typeof line === 'string' ? { line } : null;
+  const { line, turn, last_check: lastCheck } = JSON.parse(run.stdout);
+  return line === null || typeof line === 'string' ? { line, turn, lastCheck } : null;
+}
+
+// ── a check's outcome in the transcript ─────────────────────────────────────
+//
+// A block raises the dialog, which says what broke; a pass, a fix and the
+// round limit letting a turn through say nothing on their own. So after each
+// gate answers, the mod reads the session's latest check from the summary and
+// writes its row once: only a check from this turn (the summary's turn), and
+// only one it hasn't shown (by `seq`). A CLI from before `last_check` shows
+// nothing. Never awaited by the gate.
+const shownChecks = new Map();
+
+export function checkRow(lastCheck) {
+  const n = lastCheck?.rules_total ?? 0;
+  const k = lastCheck?.rules_checked ?? 0;
+  const rules = k < n ? `${k} of ${counted(n, 'rule')} checked` : `${counted(k, 'rule')} checked`;
+  const what = lastCheck?.gate === 'plan' ? 'the plan follows' : "this turn's changes follow";
+  const adrs = (lastCheck?.adrs ?? []).map((t) => `"${oneLine(t)}"`).join(', ');
+  switch (lastCheck?.outcome) {
+    case 'passed':
+      return row('PASSED', `${what} your ADRs \u00b7 ${rules}`);
+    case 'fixed':
+      return row('FIXED', `${what} your ADRs now \u00b7 ${rules}`);
+    case 'let_through':
+      return row('LET THROUGH', `${adrs || 'a decision'} still broken; won't block again this session`);
+    default:
+      return null;
+  }
+}
+
+async function reportCheck($) {
+  try {
+    const [cwd, sessionId] = await Promise.all([$.session.cwd(), $.session.id()]);
+    if (!sessionId) return;
+    const rulesDir = await governedRulesDir($, sessionId, cwd);
+    if (!rulesDir) return;
+    const repoRoot = await resolveRepoRoot($, sessionId, cwd);
+    const summary = await sessionSummary($, sessionId, rulesDir, repoRoot);
+    const last = summary?.lastCheck;
+    if (!last || last.turn !== summary.turn || (shownChecks.get(sessionId) ?? 0) >= last.seq) return;
+    shownChecks.set(sessionId, last.seq);
+    const line = checkRow(last);
+    if (line) $.ui.log(line);
+  } catch {
+    // No CLI, a timeout, output that did not parse: no row.
+  }
+}
+
+// The reason an exception was recorded with, as the row names it.
+const REASON_WORDS = {
+  misread: 'the check misread the change',
+  'not-here': "the ADR doesn't apply here",
+  'adr-wrong': 'the ADR is wrong',
+  'adr-outdated': 'the ADR is out of date',
+  accepted: 'kept as is',
+};
+
+function exceptionRow(rules, keys, why) {
+  const titles = [...new Set(rules.map((r) => (r?.title ? `"${oneLine(r.title)}"` : oneLine(r?.rule_id))).filter(Boolean))];
+  const named = titles.length ? titles.join(', ') : keys.map((k) => k.split('::').pop()).join(', ');
+  const code = String(why ?? '').trim().split(/\s+/)[0];
+  const reason = REASON_WORDS[code] ?? (why ? oneLine(why).slice(0, 80) : 'no reason given');
+  return row('EXCEPTION', `${named} won't block again this session \u00b7 reason: ${reason}`);
 }
 
 // Never rejects. The rules directory is the one the briefs are filed under,
@@ -1458,15 +1523,17 @@ async function askAboutDenial($, gate, reason, options) {
   const ctx = await overrideContext($);
   if (!ctx) return { text: reason };
   // The rules to list come from the CLI's session state, not the deny text.
-  let keys = null;
+  let listing = null;
   try {
     const { argv, init } = blockingCall(ctx, gate);
-    keys = parseBlocking(await $.process.run(argv, init));
+    listing = parseListing(await $.process.run(argv, init));
   } catch {
-    keys = null;
+    listing = null;
   }
-  const q = denialQuestion(gate, reason, keys);
+  const q = denialQuestion(gate, reason, listing?.keys ?? null, listing?.question ?? null);
   if (!q) return { text: reason };
+  const detail = blockedDetail(listing.rules);
+  if (detail) $.ui.log(row('BLOCKED', detail));
   let answer;
   try {
     answer = await $.ui.ask(q.question, { header: q.header, options: q.options });
@@ -1485,7 +1552,8 @@ async function askAboutDenial($, gate, reason, options) {
   for (const target of read.targets) {
     answers.push(await runOverride($, ctx, overridePrompt(target, why), 'dialog', gate));
   }
-  return overrideOutcome(q, read.targets, answers);
+  const outcome = overrideOutcome(q, read.targets, answers);
+  return outcome.pass ? { ...outcome, row: exceptionRow(listing.rules, q.keys, why) } : outcome;
 }
 
 export function register(on, options = {}) {
@@ -1494,6 +1562,7 @@ export function register(on, options = {}) {
   // (override-dialog.js). Every failure there leaves the answer as it was.
   on('classic.PreToolUse', { tool: 'ExitPlanMode' }, async ($, e, next) => {
     const r = await next(e);
+    void reportCheck($);
     if (typeof r?.deny !== 'string') return r;
     try {
       const settled = await askAboutDenial($, 'plan', r.deny, options);
@@ -1505,8 +1574,8 @@ export function register(on, options = {}) {
         // transcript line.
         if (settled.note) {
           overrideNotes.set(await $.session.id(), settled.note);
-          $.ui.log(settled.note.replace('The user overrode', 'Overrode').replace(' in the override dialog', ' for this session'));
         }
+        if (settled.row) $.ui.log(settled.row);
         const { deny: _deny, ...rest } = r;
         return rest;
       }
@@ -1535,15 +1604,14 @@ export function register(on, options = {}) {
   // The implementation gate is impl-gate.sh on Stop; a block is its denial.
   on('classic.Stop', async ($, e, next) => {
     const r = await next(e);
+    void reportCheck($);
     if (typeof r?.block !== 'string') return r;
     try {
       const settled = await askAboutDenial($, 'impl', r.block, options);
       if (settled.pass) {
         // The turn ends with no tool result to carry a note, so only the user
         // is told, by the same transcript line the plan path writes.
-        if (settled.note) {
-          $.ui.log(settled.note.replace('The user overrode', 'Overrode').replace(' in the override dialog', ' for this session'));
-        }
+        if (settled.row) $.ui.log(settled.row);
         const { block: _block, ...rest } = r;
         return rest;
       }

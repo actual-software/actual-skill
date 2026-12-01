@@ -222,13 +222,17 @@ have_actual() {
   command -v actual >/dev/null 2>&1
 }
 
-# The oldest CLI release this plugin supports. 0.19.0 is the first with
-# `actual update --auto`, which preflight.sh runs as a session starts, and the
-# one that writes the Codex hooks (`actual plugin update`). Raise it in the
-# change that starts relying on a newer release, along with the requirement on
-# docs.actual.ai's Install the plugin page. Below it, in a repository with rules, the hooks block
+# The oldest CLI release this plugin supports. 0.19.1 is the first whose
+# `check-override --list-blocking` gives the override dialog each rule's
+# decision and place (`rules`, `question`) and whose session summary names the
+# latest check (`last_check`), which the transcript rows read. 0.19.0 is the
+# first with `actual update --auto`, which preflight.sh runs as a session
+# starts, and the one that writes the Codex hooks (`actual plugin update`).
+# Raise it in the change that starts relying on a newer release, along with the
+# requirement on docs.actual.ai's Install the plugin page. Below it, in a
+# repository with rules, the hooks block
 # (cli_block_message).
-MIN_CLI_VERSION=0.19.0
+MIN_CLI_VERSION=0.19.1
 
 # Seconds each `actual --version` a hook makes may take: the budget the mod
 # gives each of its own spawns (SPAWN_TIMEOUT_MS in register.js).
@@ -1128,16 +1132,20 @@ emit_pretooluse_notice() {
 
 # Valid on both hosts as it is. $2, when given, is more context that is already
 # JSON-string-escaped (adr_refresh_news) and follows the text; either one may be
-# empty.
+# empty. $3, when given, is a line shown to the user (`systemMessage`).
 emit_sessionstart_context() {
-  local text more="${2:-}"
+  local text more="${2:-}" shown="${3:-}"
   text=$(json_escape "$1")
   if [ -n "$text" ] && [ -n "$more" ]; then
     text="${text}\\n\\n${more}"
   else
     text="${text}${more}"
   fi
-  printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$text"
+  if [ -n "$shown" ]; then
+    printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"},"systemMessage":"%s"}\n' "$text" "$(json_escape "$shown")"
+  else
+    printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$text"
+  fi
 }
 
 # Context the agent reads with the user's prompt, from turn-start.sh: $1 is
@@ -1443,7 +1451,7 @@ OVERRIDE_COMMAND='/actual:override'
 
 # Print the Claude Code verdict or reason $1 with the command the CLI's denial
 # tells the user to type shown as OVERRIDE_COMMAND. The CLI prints the bare
-# `/override` from 0.19.0, MIN_CLI_VERSION.
+# `/override` from 0.19.0, older than MIN_CLI_VERSION.
 #
 # Only the CLI's own sentence changes: the last "Tell the user they can type"
 # in $1, through its "(see `actual check-override --help`)." The rule lines

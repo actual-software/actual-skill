@@ -1632,14 +1632,14 @@ test('a row puts its state in a fixed-width column', async (fire: any, on: any) 
   const line = logs[0];
   expect(line.startsWith('▌ ')).toBe(true);
   // `BRIEFED` padded to the width of the longest state, then the detail.
-  expect(line.slice(2, 2 + 9)).toBe('BRIEFED  ');
-  expect(line.slice(2 + 9)).toMatch(/^ {2}\S/);
+  expect(line.slice(2, 2 + 11)).toBe('BRIEFED    ');
+  expect(line.slice(2 + 11)).toMatch(/^ {2}\S/);
 });
 
 test('every state is at most the column width', async (fire: any, on: any) => {
   // A state longer than the pad would push its own row's detail out of line.
-  for (const state of ['BRIEFED', 'NO CHANGE', 'BUDGET', 'CLI ERROR']) {
-    expect(state.length).toBeLessThanOrEqual(9);
+  for (const state of ['BRIEFED', 'NO CHANGE', 'BUDGET', 'CLI ERROR', 'BLOCKED', 'EXCEPTION', 'PASSED', 'FIXED', 'LET THROUGH']) {
+    expect(state.length).toBeLessThanOrEqual(11);
   }
 });
 

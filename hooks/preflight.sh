@@ -62,6 +62,7 @@ adr_refresh_step turn recheck
 
 dir=$(rules_dir)
 count=$(rules_count "$dir")
+shown=""
 
 if [ "$count" -eq 0 ]; then
   news=$(adr_refresh_news problems)
@@ -100,7 +101,16 @@ if is_codex_host; then
   printf '%s' "$envelope" 2>/dev/null \
     | actual rules brief --codex-session-start --repo "$repo_root" --rules-dir "$dir" >/dev/null 2>&1
   msg="Actual plan- and implementation-stage governance is active: ${count} rule file(s) in ${dir} will be checked against the plan a Plan-mode turn proposes, when that turn ends, and against your accumulated diff at the end of each turn. Set ACTUAL_PLAN_GATE=off to disable."
+  # Codex shows nothing else that says the checks are on, so the user is told
+  # once as a session starts or resumes, not after every compact or clear.
+  case "${envelope//[[:space:]]/}" in
+    *'"source":"startup"'* | *'"source":"resume"'*)
+      adrs="ADRs"
+      [ "$count" -eq 1 ] && adrs="ADR"
+      shown="Actual AI checks this repository's changes against its ${count} ${adrs}."
+      ;;
+  esac
 else
   msg="Actual plan- and implementation-stage governance is active: ${count} rule file(s) in ${dir} will be checked against your implementation plan when you exit plan mode, and against your accumulated diff at the end of each turn. Set ACTUAL_PLAN_GATE=off to disable."
 fi
-emit_sessionstart_context "$msg" "$(adr_refresh_news problems)"
+emit_sessionstart_context "$msg" "$(adr_refresh_news problems)" "${shown:-}"

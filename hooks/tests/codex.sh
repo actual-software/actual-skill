@@ -147,20 +147,24 @@ fi
 rm -f "${CX_CAPTURE}"*
 st=$(run_codex "$PF" "$CX_START" "$CX_REPO" ACTUAL_TEST_CAPTURE="$CX_CAPTURE")
 ctx=$(jq -r '.hookSpecificOutput.additionalContext // ""' < "${WORK}/out" 2>/dev/null)
-if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && [ "$(hso_keys)" = "additionalContext,hookEventName" ] \
-   && [[ $ctx == *"governance is active"* ]] && [[ $ctx == *"Plan-mode turn"* ]] && [[ $ctx != *"exit plan mode"* ]]; then
-  pass "Codex SessionStart: governance is active, described for Codex's Plan mode, in Codex's shape"
+shown=$(jq -r '.systemMessage // ""' < "${WORK}/out" 2>/dev/null)
+if [ "$st" = 0 ] && [ "$(out_keys)" = "hookSpecificOutput,systemMessage" ] && [ "$(hso_keys)" = "additionalContext,hookEventName" ] \
+   && [[ $ctx == *"governance is active"* ]] && [[ $ctx == *"Plan-mode turn"* ]] && [[ $ctx != *"exit plan mode"* ]] \
+   && [ "$shown" = "Actual AI checks this repository's changes against its 1 ADR." ]; then
+  pass "Codex SessionStart: governance is active, described for Codex's Plan mode, and the user is told checks are on"
 else
-  fail "Codex SessionStart context wrong" "st=$st keys=$(out_keys) ctx=$ctx"
+  fail "Codex SessionStart context wrong" "st=$st keys=$(out_keys) ctx=$ctx shown=$shown"
 fi
 
 for source in compact clear; do
   rm -f "${CX_CAPTURE}"*
   run_codex "$PF" "${WORK}/codex-sessionstart-${source}.json" "$CX_REPO" ACTUAL_TEST_CAPTURE="$CX_CAPTURE" >/dev/null
+  # Only a start or a resume tells the user; a compact or clear doesn't repeat it.
   if [ -f "${CX_CAPTURE}.session-start.argv" ] \
      && [ "$(argv_after --rules-dir "${CX_CAPTURE}.session-start.argv")" = "${CX_REPO}/.actual/rules" ] \
      && [ "$(argv_after --repo "${CX_CAPTURE}.session-start.argv")" = "$CX_REPO" ] \
-     && grep -q "\"source\": \"${source}\"" "${CX_CAPTURE}.session-start"; then
+     && grep -q "\"source\": \"${source}\"" "${CX_CAPTURE}.session-start" \
+     && [ "$(out_keys)" = hookSpecificOutput ]; then
     pass "Codex SessionStart ${source}: resets brief memory with the envelope and --rules-dir"
   else
     fail "Codex SessionStart ${source}: --codex-session-start not called right" "$(cat "${CX_CAPTURE}.session-start.argv" 2>/dev/null)"
