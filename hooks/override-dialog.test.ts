@@ -239,7 +239,7 @@ test('other words typed under Other follow the target unchanged', async ($, on) 
   expect(w.overrides.map(o => o.prompt)).toEqual([`/override all ${typed}`])
 })
 
-test('dismissing why overrides nothing and leaves the denial as the CLI wrote it', async ($, on) => {
+test('dismissing why overrides nothing and leaves the denial as the gates relayed it', async ($, on) => {
   const deny = denyText(['R-AUTH-001', 'R-SRB-001'])
   const w = world(on, { planDeny: () => deny, blocking: keys('R-AUTH-001', 'R-SRB-001'), answers: ['Override all 2 rules', null] })
   const r: any = await exitPlan($)
@@ -273,7 +273,7 @@ test('an answer typed under Other reaches the agent as the user\'s words', async
   expect(w.overrides).toEqual([])
 })
 
-test('a dismissed dialog leaves the denial as the CLI wrote it', async ($, on) => {
+test('a dismissed dialog leaves the denial as the gates relayed it', async ($, on) => {
   const deny = denyText(['R-AUTH-001'])
   world(on, { planDeny: () => deny, blocking: keys('R-AUTH-001'), answers: [null] })
   const r: any = await exitPlan($)
@@ -382,7 +382,7 @@ test('nothing governed or governance off: no dialog', async ($, on) => {
   expect(w.asked).toEqual([])
 })
 
-test('ACTUAL_OVERRIDE_DIALOG=off: no dialog, and the denial reaches the agent as the CLI wrote it', async ($, on) => {
+test('ACTUAL_OVERRIDE_DIALOG=off: no dialog, and the denial reaches the agent as the gates relayed it', async ($, on) => {
   const deny = denyText(['R-AUTH-001'])
   const block = denyText(['R-HDR-001'], 'A revised change is re-checked automatically.')
   const w = world(on, { planDeny: () => deny, stopBlock: () => block, env: { ACTUAL_OVERRIDE_DIALOG: 'off' } })

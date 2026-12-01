@@ -23,7 +23,7 @@
 // reaches its approval, or the turn ends. Anything typed under "Other" in the
 // first question reaches the agent as the user's answer. Either question
 // dismissed, or where no dialog can be shown (`claude -p`), the denial is left
-// exactly as the CLI wrote it.
+// exactly as the gates relayed it.
 //
 // Why the mod asks rather than the agent. The agent's own AskUserQuestion would
 // depend on the agent choosing to ask, and its answer would come back to the

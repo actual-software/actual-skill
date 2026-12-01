@@ -1412,7 +1412,7 @@ async function runOverride($, ctx, prompt, via, gate) {
 // Whether a denial raises the override dialog. On by default; the
 // `overrideDialog` userConfig row or ACTUAL_OVERRIDE_DIALOG turns it off, env
 // winning as for every other setting. Off, the agent reads the denial as the
-// CLI wrote it and revises on its own; a typed /actual:override still works.
+// gates relay it and revises on its own; a typed /actual:override still works.
 // Unattended mode turns it off whatever those say, since nobody is there to
 // answer it.
 async function overrideDialogOn($, options) {
