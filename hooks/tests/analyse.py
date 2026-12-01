@@ -56,9 +56,15 @@ for line in lines:
     content = msg.get("content") if isinstance(msg, dict) else None
     if isinstance(content, str) and content.startswith("Stop hook feedback"):
         rounds += 1
-        for rid, level, reason in re.findall(
+        found = re.findall(
             r"CONFLICT (R-[A-Z0-9]+-\d+) \((MUST|SHOULD|MAY)\): ([^—]+)", content
-        ):
+        ) + [
+            (rid, level, reason)
+            for level, reason, rid in re.findall(
+                r"✗ (MUST(?: NOT)?|SHOULD(?: NOT)?|MAY): (.+?) \((R-[A-Z0-9]+-\d+)\)", content
+            )
+        ]
+        for rid, level, reason in found:
             conflicts[(rid, level)] += 1
             conflict_rules.append((rid, level, reason.strip()[:90]))
 

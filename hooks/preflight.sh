@@ -62,6 +62,7 @@ adr_refresh_step turn recheck
 
 dir=$(rules_dir)
 count=$(rules_count "$dir")
+shown=""
 
 if [ "$count" -eq 0 ]; then
   news=$(adr_refresh_news problems)
@@ -103,6 +104,15 @@ fi
 
 if is_codex_host; then
   plan_clause="the plan a Plan-mode turn proposes, when that turn ends"
+  # Codex shows nothing else that says the checks are on, so the user is told
+  # once as a session starts or resumes, not after every compact or clear, and
+  # not when both checks are switched off.
+  if { session_source_is "$envelope" startup || session_source_is "$envelope" resume; } \
+    && ! { plan_check_off && impl_check_off; }; then
+    adrs="ADRs"
+    [ "$count" -eq 1 ] && adrs="ADR"
+    shown="Actual AI checks this repository's changes against its ${count} ${adrs}."
+  fi
 else
   plan_clause="your implementation plan when you exit plan mode"
 fi
@@ -123,4 +133,4 @@ else
   fi
   msg="${lead}: ${count} rule file(s) in ${dir} will be checked against ${checked}. Set ACTUAL_HOOKS=off to disable."
 fi
-emit_sessionstart_context "$msg" "$(adr_refresh_news problems)"
+emit_sessionstart_context "$msg" "$(adr_refresh_news problems)" "${shown:-}"
