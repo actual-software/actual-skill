@@ -1,13 +1,13 @@
 {
   "name": "actual",
-  "version": "2.2.0",
+  "version": "3.1.1",
   "description": "Run and troubleshoot the Actual CLI for ADR-powered coding-agent guidance.",
   "author": {
     "name": "Actual AI",
     "email": "support@actual.ai",
     "url": "https://actual.ai"
   },
-  "homepage": "https://actual.ai/cli/docs",
+  "homepage": "https://docs.actual.ai",
   "repository": "https://github.com/actual-software/actual-plugin",
   "license": "Apache-2.0",
   "keywords": [
@@ -34,7 +34,7 @@
     "termsOfServiceURL": "https://actual.ai/terms",
     "defaultPrompt": [
       "Set up Actual CLI for this repository.",
-      "Preview the ADR guidance Actual would add here.",
+      "Show which ADRs govern this repository.",
       "Diagnose why Actual CLI is failing."
     ],
     "brandColor": "#06E58B",

@@ -24,7 +24,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
@@ -36,9 +36,9 @@ payload=$(cat)
 # context, so its news waits for the next prompt.
 adr_refresh_first turn
 
-# 2. Off unless asked for; ACTUAL_PLAN_GATE=off turns this hook off with the rest,
+# 2. Off unless asked for; the master switch (hooks_off) turns this hook off with the rest,
 #    and actual-cli's own subprocesses never plan.
-if ! unattended_on || [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+if ! unattended_on || hooks_off; then
   exit 0
 fi
 

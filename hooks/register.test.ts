@@ -78,6 +78,8 @@ function harness(
     // `process.run` rejects instead of returning, as it does past `timeoutMs`.
     // Receives the brief spawn's 1-based ordinal; return true to reject it.
     rejectBrief?: (n: number) => boolean;
+    // What $.fs.read returns for the plugin's manifest; null rejects.
+    manifest?: string | null;
     // Collects every $.env.set as `{ name, value }`; `failEnvSets` rejects them.
     envSets?: any[];
     failEnvSets?: boolean;
@@ -123,6 +125,11 @@ function harness(
     return { value: names.map((name) => ({ name, kind: 'file', size: 1, mtimeMs: opts.ruleMtime?.() ?? 0, isLink: false })) };
   });
   on('fs.read', async (_$: any, e: any) => {
+    // The plugin's own manifest, which every CLI spawn takes its version from.
+    if (String(e.path).endsWith('/.claude-plugin/plugin.json')) {
+      if (opts.manifest === null) throw new Error(`ENOENT: ${e.path}`);
+      return { value: opts.manifest ?? '{"name":"actual-cli","version":"9.8.7"}' };
+    }
     opts.reads?.push(e.path);
     const entry = String(e.path).split('/').pop() as string;
     if (opts.readFails === true || (Array.isArray(opts.readFails) && opts.readFails.includes(entry))) {
@@ -197,6 +204,25 @@ test('a read-shaped Bash command gets the brief beside its output', async (fire:
   expect(runs.length).toBe(1);
   expect(r.context).toEqual([BRIEF]);
   expect(r.result.stdout).toBe('TOOL OUTPUT');
+});
+
+test('every brief spawn tells the CLI the plugin version from the manifest', async (fire: any, on: any) => {
+  const runs = harness(on);
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.map((r) => r.init?.env)).toEqual([{ ACTUAL_PLUGIN_VERSION: '9.8.7' }]);
+});
+
+test('a manifest that cannot be read sends no plugin version, and still briefs', async (fire: any, on: any) => {
+  const runs = harness(on, { manifest: null });
+  const r = await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.map((x) => x.init?.env)).toEqual([{}]);
+  expect(r.context).toEqual([BRIEF]);
+});
+
+test('a manifest with no version string sends no plugin version', async (fire: any, on: any) => {
+  const runs = harness(on, { manifest: '{"version":3}' });
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.map((x) => x.init?.env)).toEqual([{}]);
 });
 
 test('the synthesized envelope carries the two load-bearing fields', async (fire: any, on: any) => {
@@ -331,6 +357,40 @@ test('ACTUAL_RULES_BRIEF=off disables the brief on its own', async (fire: any, o
   const r = await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
   expect(runs.length).toBe(0);
   expect(r.result.stdout).toBe('TOOL OUTPUT');
+});
+
+test('ACTUAL_HOOKS=off disables the brief on reads and writes', async (fire: any, on: any) => {
+  const runs = harness(on, { env: { ACTUAL_HOOKS: 'off' }, tool: WRITE_RESULT });
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  await fire.tool.call({ tool: 'Write', file_path: '/repo/src/persistence/new_store.ts', tool_use_id: 'sw_1' });
+  expect(runs.length).toBe(0);
+});
+
+test('ACTUAL_RULES_BRIEF_READS=off stops the brief on reads and keeps it on writes', async (fire: any, on: any) => {
+  let writing = false;
+  const runs = harness(on, { env: { ACTUAL_RULES_BRIEF_READS: 'off' }, tool: () => (writing ? WRITE_RESULT : undefined) });
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.length).toBe(0);
+  writing = true;
+  const w = await fire.tool.call({ tool: 'Write', file_path: '/repo/src/persistence/new_store.ts', tool_use_id: 'sr_2' });
+  expect(runs.length).toBe(1);
+  expect(w.context).toEqual([BRIEF]);
+});
+
+test('ACTUAL_RULES_BRIEF_WRITES=off stops the brief on writes and keeps it on reads', async (fire: any, on: any) => {
+  const envSets: any[] = [];
+  let writing = true;
+  const runs = harness(on, { env: { ACTUAL_RULES_BRIEF_WRITES: 'off' }, tool: () => (writing ? WRITE_RESULT : undefined), envSets });
+  await fire.tool.call({ tool: 'Edit', file_path: '/repo/src/a.ts', tool_use_id: 'sw_2' });
+  await fire.tool.call({ tool: 'Write', file_path: '/repo/src/persistence/new_store.ts', tool_use_id: 'sw_3' });
+  expect(runs.length).toBe(0);
+  // Not announced either, so rules-brief.sh, which honours the same switch,
+  // is not stood down on a write it would otherwise brief.
+  expect(envSets).toEqual([]);
+  writing = false;
+  const r = await fire.tool.call({ tool: 'Bash', command: 'cat src/persistence/user_store.ts' });
+  expect(runs.length).toBe(1);
+  expect(briefed(r)).toBe(BRIEF);
 });
 
 test('ACTUAL_CLI_SUBPROCESS=1 keeps a judge from being briefed into its own verdict', async (fire: any, on: any) => {
@@ -527,6 +587,34 @@ test('exhausting the budget says so once, not on every later read', async (fire:
   expect(briefed(after)).toBe('');
   // And no further spawns once the budget is gone.
   expect(runs.length).toBe(2);
+});
+
+test('a compact or clear starts a spent budget over, and a resume does not', async (fire: any, on: any) => {
+  // The context the budget guarded is gone, and the CLI briefs again from the
+  // same SessionStart, so a spent budget would silence exactly those briefs.
+  const runs = harness(on, {
+    cli: { exitCode: 0, stdout: reply(LONG), stderr: '' },
+    config: { maxSessionChars: 4000 },
+    sessionId: 'sess-budget-reset',
+  });
+  on('classic.SessionStart', async () => ({ value: {} }));
+
+  // Each round starts with one brief spent and no room for another.
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
+  for (const source of ['compact', 'clear']) {
+    const crossing = await fire.tool.call({ tool: 'Bash', command: 'cat src/b.ts' });
+    expect(briefed(crossing)).toContain('per-session context budget');
+
+    await fire.classic.SessionStart({ source: 'resume' });
+    expect(briefed(await fire.tool.call({ tool: 'Bash', command: 'cat src/c.ts' }))).toBe('');
+
+    await fire.classic.SessionStart({ source });
+    const after = await fire.tool.call({ tool: 'Bash', command: 'cat src/d.ts' });
+    expect(briefed(after)).toContain(LONG);
+    expect(briefed(after)).not.toContain('per-session context budget');
+  }
+  // a, then b and d each round; the read after the resume never reached the CLI.
+  expect(runs.length).toBe(5);
 });
 
 test('maxSessionChars: 0 turns briefing off without touching the gates', async (fire: any, on: any) => {
@@ -1969,11 +2057,9 @@ test('a CLI without rules brief is probed once and spawned never', async (fire: 
   expect(spawns.filter((s) => s.argv.includes('--help')).length).toBe(1);
 });
 
-// --- ADR header v2 (AK-963): the mod's mirror of bootstrap.sh's version gate ---
+// --- ADR header v2 (AK-963): the mod's check of the CLI's adr-header-v2 marker ---
 //
-// The shell hooks and this mod each decide "v2 rule files, CLI too old to read
-// them" on their own, so each side needs its own tests; the shell ones live in
-// hooks/tests/run.sh. Each test names its own session, because the probe and the
+// Only the mod decides "v2 rule files, CLI too old to read them". Each test names its own session, because the probe and the
 // file check are cached per session.
 const V2_FILE = '---\nadr_id: persistence\nroot: .\n---\n# Persistence\n';
 const OLD_CLI_HELP = 'Usage: actual rules brief\n';
@@ -2127,8 +2213,7 @@ test('a v2 repository converted back is briefed again', async (fire: any, on: an
   expect(runs.length).toBe(1);
 });
 
-// What the CLI's parser accepts as a header (frontmatter_end in actual-cli):
-// the same cases as the shell suite's header table.
+// What the CLI's parser accepts as a header (frontmatter_end in actual-cli).
 const HEADER_CASES: Array<[string, string, boolean]> = [
   ['a UTF-8 BOM before the opening fence', '\uFEFF' + V2_FILE, true],
   ['trailing spaces on the fences', '---  \nadr_id: x\n--- \t\n# T\n', true],

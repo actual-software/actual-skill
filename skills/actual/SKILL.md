@@ -204,20 +204,20 @@ Exit codes for every `adr` command: `1` a check failed (the save check, a `--pol
 This plugin ships hooks that check an implementation plan, and separately the diff an
 agent actually produces, against the ADR rules committed in the repository. Claude
 Code registers them from `hooks/hooks.json` automatically on install, with no manual
-setup. Codex registers the same scripts from `hooks/codex-hooks.json` and runs them
-once the user has trusted them in `/hooks`; see "Codex hooks" below for what differs
+setup. In Codex the CLI registers the same scripts as user-level hooks, from
+`hooks/codex-user-hooks.json`, and Codex runs them once the user has trusted them; see "Codex hooks" below for what differs
 there. Every hook but `session-end.sh` first runs the CLI's `actual adr refresh` (see
 "The ADR refresh step" below). The table describes Claude Code.
 
 | Hook | Event | What it does |
 |------|-------|--------------|
-| `hooks/preflight.sh` | `SessionStart` (`startup`, `resume`, `clear`, `compact`, `fork`) | Bootstrap preflight. It hands the agent the refresh's news, any news the other hooks kept, and the refresh's problems; past that it is silent unless the repository has rules or decision files under `docs/adr/`. Where `docs/adr/` holds decision files and `.actual/rules/` holds none, it says no check reads them and, at a pause, offers what writes their rule files: installing the CLI, upgrading one without `actual adr refresh`, or `actual adr check` for files that aren't normalized and accepted. It reports whether the `actual` CLI is installed, and compares `actual --version` with the minimum the plugin declares (`MIN_CLI_VERSION` in `hooks/lib/bootstrap.sh`). On an older CLI it asks the agent to offer the upgrade: the command `actual version --json` names for the channel that installed it, when it is one of the two commands actual-cli uses, the actual-releases page for a CLI installed some other way, or both the npm and Homebrew commands otherwise. Below `GATES_MIN_CLI_VERSION`, where a check stops running in full, the offer interrupts the task when the session starts (`startup`), and every later SessionStart repeats the news with the offer at a pause, asking the agent not to repeat it after a no. From that floor up it follows the report that governance is active, at a pause. A CLI whose `actual --version` fails runs no check, so it interrupts with the npm and Homebrew reinstall commands instead. The install and reinstall offers interrupt at every SessionStart, and ask the agent not to repeat them after a no. Each CLI call gets `CLI_CALL_TIMEOUT` seconds, and a `--version` that takes longer prompts nothing. When the rule files carry a YAML header (ADR header v2) and the CLI is too old to read it, it reports that instead (see "ADR header v2 rule files"). Re-runs after compact so the reminder survives summarization |
+| `hooks/preflight.sh` | `SessionStart` (`startup`, `resume`, `clear`, `compact`, `fork`) | Bootstrap preflight. It hands the agent the refresh's news, any news the other hooks kept, and the refresh's problems; past that it is silent unless the repository has rules or decision files under `docs/adr/`. Where `docs/adr/` holds decision files and `.actual/rules/` holds none, it says no check reads them and, at a pause, offers what writes their rule files: installing the CLI, upgrading one without `actual adr refresh`, or `actual adr check` for files that aren't normalized and accepted. When a session starts (`startup`), in any repository, it first runs `actual update --auto --agent claude --budget 20` and waits for it, at most 22 seconds (`UPDATE_CALL_TIMEOUT`; the CLI's own budget is 20): the CLI brings itself and the plugin up to date, finishes in the background when it takes longer than its budget, and prints nothing; a CLI without the subcommand exits at once. In a repository with rules, it then reads `actual --version` (bounded by `CLI_CALL_TIMEOUT` seconds) and, when the CLI is missing, cannot run, or is older than the plugin needs (see "Requirements"), shows the user what to install or run; the first prompt is then blocked with the same message. Otherwise it tells the agent governance is active. Re-runs after compact so that survives summarization. On `compact` and `clear` it runs `actual rules brief --claude-session-start`, so the CLI forgets what the session was briefed and starts its budget over, and the next read briefs again; the mod starts its own budget over on the same sources |
 | `hooks/plan-gate.sh` | `PreToolUse` on `ExitPlanMode` | The plan/implementation boundary. Hands the plan to `actual plan-check` and blocks a non-conforming plan. From CLI 0.18.0 the CLI ranks the candidate rules before it judges (see `ACTUAL_GATE_RANK`), so the hook's 200-second timeout covers a rank of up to 35 seconds and the judge's 150 |
-| `hooks/plan-approval.sh` | `PermissionRequest` on `ExitPlanMode` | Unattended mode only (`ACTUAL_UNATTENDED=on`, or the `unattended` row under `/plugin`): answers Claude Code's plan dialog with allow and the request's `tool_input` echoed back as `updatedInput`, so an agent nobody is watching is not held there. It runs after `plan-gate.sh`, which has already denied a conflicting plan, and approves in any repository, rules or not. Silent, which leaves the dialog in place, whenever the switch is off or `ACTUAL_PLAN_GATE=off` |
-| `hooks/turn-start.sh` | `UserPromptSubmit` | Marks where each turn starts: runs `actual impl-check --claude-hook`, which on a `UserPromptSubmit` envelope records `HEAD` for the session, so the `Stop` check also covers work the agent commits, or commits and pushes, during the turn. The check's output is discarded, since this event's stdout is added to the prompt; what the hook may add there is the refresh's news, as `additionalContext`. Without it, the check diffs against `HEAD`. The dispatch needs CLI 0.7.0 or later, and on an older CLI the call would run a full check on every prompt, so the hook first checks that `actual impl-check --help` names `UserPromptSubmit` and does nothing when it doesn't |
+| `hooks/plan-approval.sh` | `PermissionRequest` on `ExitPlanMode` | Unattended mode only (`ACTUAL_UNATTENDED=on`, or the `unattended` row under `/plugin`): answers Claude Code's plan dialog with allow and the request's `tool_input` echoed back as `updatedInput`, so an agent nobody is watching is not held there. It runs after `plan-gate.sh`, which has already denied a conflicting plan, and approves in any repository, rules or not. Silent, which leaves the dialog in place, whenever the switch is off or `ACTUAL_HOOKS=off` |
+| `hooks/turn-start.sh` | `UserPromptSubmit` | Marks where each turn starts: runs `actual impl-check --claude-hook`, which on a `UserPromptSubmit` envelope records `HEAD` for the session, so the `Stop` check also covers work the agent commits, or commits and pushes, during the turn. The CLI's output is discarded, since this event's stdout is added to the prompt; what the hook may add there is the refresh's news, as `additionalContext`. Without the record, the check diffs against `HEAD`. In a repository with rules it **blocks the prompt** when the CLI is missing, cannot run, is older than the plugin needs, or refuses this plugin's version (exit 78), with a message saying what to install or run. From CLI 0.19.0 the same call also starts the session's task rank: on the first prompt that says what the task is, the CLI spawns a detached child that has the configured model score the rules the prompt matches (the prompt goes to it on stdin, never to disk), and records the scores for `rules brief` to order by. The hook adds nothing for it: it already hands the CLI the whole envelope, and `ACTUAL_PROMPT_RANK=off` reaches the CLI through the environment |
 | `hooks/impl-gate.sh` | `Stop` | The end-of-turn checkpoint (AK-754). Hands the turn's accumulated working-tree diff (tracked changes plus untracked, non-ignored files, against the commit `turn-start.sh` recorded when the turn began, or `HEAD` when none was) to `actual impl-check` and forces the agent to continue on a non-conforming diff. Fires **unconditionally, every turn** — never gated on `plan-gate.sh` having run earlier in the session, so a turn that skips plan mode entirely is still governed |
 | `hooks/report-use-allow.sh` | `PreToolUse` on `Bash` | Lets the agent answer the ADR question `impl-gate.sh` carries (see below) without a permission prompt. Allows exactly `actual rules report-use` followed only by its own flags, each value plain (letters, digits and `._/:=@+,-`), and only when `--repo` is this session's repository root, `--rules-dir` (when given) sits inside it, neither path has a `..` component, `--claude-session` is this session's id and the repository has rules. Any other command, including one carrying a pipe, `;`, `$(...)`, a redirect or a quote, gets no decision, so Claude Code's usual permission flow applies. Checks for that command's prefix before scanning anything, and turns away a payload larger than `REPORT_USE_MAX_PAYLOAD` (in the hook), so other Bash calls pay almost nothing for it |
-| `hooks/rules-brief.sh` | `PostToolUse` on `Read`, `PreToolUse` on `Edit\|Write` | Read-time briefing (AK-793) and the write-time reminder (AK-794), for versions of Claude Code that cannot load a mod. Hands the envelope to `actual rules brief --claude-hook` and forwards only an allowlisted `additionalContext` reply naming the event it was called for. Advisory: never denies, never decides, silent on any failure; on `PreToolUse` it names no `permissionDecision`, so the normal permission flow is unchanged. **Where the mod loads it stands down**: the mod passes `classic.PostToolUse` (Read) on with an `actual_rules_brief_by_mod` marker, and for Edit and Write sets `ACTUAL_SKILL_MOD_SESSION` to its session id before the hook runs, which the hook inherits and stands down on when it matches its own `session_id`. The mod writes no files. Edit and Write cannot carry a marker: the tool's arguments are what the permission check judges, and auto mode refuses to judge a Write with a field it does not know. Either way the brief is delivered once, by the path that also has a budget and a record, and every other hook on those events still runs. It has no budget, no session cap and none of the four limits below: it forwards none of them |
+| `hooks/rules-brief.sh` | `PostToolUse` on `Read`, `PreToolUse` on `Edit\|Write` | Read-time briefing (AK-793) and the write-time reminder (AK-794), for versions of Claude Code that cannot load a mod. Hands the envelope to `actual rules brief --claude-hook` and forwards only an allowlisted `additionalContext` reply naming the event it was called for. Advisory: never decides on a brief, silent on any failure; on `PreToolUse` it names no `permissionDecision`, so the normal permission flow is unchanged. The one exception is an edit (`PreToolUse`) in a repository with rules whose CLI is missing, cannot run, is too old, or refuses this plugin's version: that edit is denied with what to fix. **Where the mod loads it stands down**: the mod passes `classic.PostToolUse` (Read) on with an `actual_rules_brief_by_mod` marker, and for Edit and Write sets `ACTUAL_SKILL_MOD_SESSION` to its session id before the hook runs, which the hook inherits and stands down on when it matches its own `session_id`. The mod writes no files. Edit and Write cannot carry a marker: the tool's arguments are what the permission check judges, and auto mode refuses to judge a Write with a field it does not know. Either way the brief is delivered once, by the path that also has a budget and a record, and every other hook on those events still runs. It has no budget, no session cap and none of the four limits below: it forwards none of them |
 | `hooks/session-end.sh` | `SessionEnd` | In a repository with rules, forwards the shutdown envelope to `actual __session-ended`, which records the session id, coarse end reason and last completed hook check's blocking state. Silent and fail-open on every path, including missing or older CLIs. It performs no install, version probe or network wait, and so it is the one hook that runs no refresh; the companion CLI release must ship before this hook can report end events. The CLI honors telemetry opt-out. Killed sessions still rely on the inactivity fallback |
 | `hooks/register.js` | Claude mod, `$.ui.log` per read and a `/rules-brief` pane | What briefing did, for the person watching. One line per read names the ADRs and rule counts; a read that briefed nothing says why (nothing new, budget spent, CLI error), from the reason the CLI names on stderr. A read of only ungoverned files reports nothing, since most files are ungoverned. `/rules-brief` lists the session oldest first, because a suppressed row only makes sense after the delivered row it refers to. The model reads none of it, so none of it is charged against the context budget — and nothing is reported in `claude -p`, the SDK, the VS Code chat panel or a cloud session |
 | `hooks/register.js` | Claude mod, `tool.call` on `Bash`, `Read`, `Edit` and `Write` | Briefing for both the Read tool and reads that bypass it. Measured across 212 local sessions, 80% of file reads went through `cat`/`head`/`sed -n`/`grep`, which fires no Read hook. Briefs only a Bash command Claude Code reports as `isReadOnly`, in the call's context beside its output. `Edit` and `Write` are briefed as a reminder for a file never read (AK-794): it lands with the tool result, after the write, and a file already briefed by its read adds nothing and reports nothing. Requires Claude Code 2.1.287+, or 2.1.285/2.1.286 with `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1` |
@@ -283,21 +283,30 @@ run from a terminal, as a review does, judges the rule files as they are.
 
 ### Codex hooks
 
-`.codex-plugin/plugin.json` names `hooks/codex-hooks.json`, so Codex never reads
-Claude Code's `hooks/hooks.json` (whose `modules` key its parser rejects). Every
+`.codex-plugin/plugin.json` names `hooks/codex-hooks.json`, which declares no hooks, so
+Codex loads none from the plugin. Without that key Codex would fall back to Claude
+Code's `hooks/hooks.json`, whose `modules` key its parser rejects, with a warning on
+every session.
+Instead the CLI (`actual update --auto --agent codex`, `actual plugin update`) copies
+each release to `~/.actualai/actual/codex-plugin/<version>/`, points `current` at it,
+and writes `hooks/codex-user-hooks.json` into the user's `$CODEX_HOME/hooks.json`, with
+`${ACTUAL_CODEX_PLUGIN}` replaced by the path of `current`. The scripts resolve their
+own directory with `pwd -P`. A version directory is never changed in place and is
+kept for a day after `current` moves on, so a run that started on one version
+finishes on it. Every
 command there runs a shared script with `ACTUAL_HOOK_HOST=codex`, which
 `hooks/lib/bootstrap.sh` reads to pick the CLI flag (`--codex-hook`), the output
 shapes and the wording; unset, everything behaves as in Claude Code.
 
 | Hook | Event | What differs from Claude Code |
 |------|-------|-------------------------------|
-| `preflight.sh` | `SessionStart` (all five sources) | The same ladder, plus one rung: a CLI without the `codex-hook` capability marker (`actual plan-check --help`, cached per binary like the ADR header v2 probe) gets the upgrade offer, as an interrupt at `startup` and at a pause afterwards, and the Claude Code version minimums are not asked. On `compact` and `clear` it runs `actual rules brief --codex-session-start`, which resets what the session has been briefed, as the mod does in Claude Code. The offers name no Claude Code tool: Codex's default mode has no question tool, so the agent is asked to put the question in its reply and end its turn on it |
-| `turn-start.sh` | `UserPromptSubmit` | `impl-check --codex-hook`; probes for `codex-hook` instead of the `UserPromptSubmit` dispatch. The refresh's news goes out as the same `additionalContext` shape, except on a prompt the CLI's own reply answers, when it waits for the next one. Unlike Claude Code, the CLI's reply is forwarded, and it is one of two shapes. After a check stopped the last turn, it is `additionalContext` handing the agent the conflicts with the user's message. For a typed `actual override <rule-id\|all> [code] [reason]` (or `/override`), the override is recorded and the reply is `{"continue":false,"stopReason":…}`, which keeps the prompt from the agent and tells the user what was overridden. The CLI records nothing when the hook's environment carries `CODEX_THREAD_ID` or `CODEX_SESSION_ID`, which the agent's own shell commands have |
+| `preflight.sh` | `SessionStart` (all five sources) | The same, with `--agent codex` for the update. On `compact` and `clear` it runs `actual rules brief --codex-session-start`, which resets what the session has been briefed and starts the CLI's brief budget over, as `--claude-session-start` and the mod do in Claude Code |
+| `turn-start.sh` | `UserPromptSubmit` | `impl-check --codex-hook`, and the same prompt block. The refresh's news goes out as the same `additionalContext` shape, except on a prompt the CLI's own reply answers, when it waits for the next one. Unlike Claude Code, the CLI's reply is forwarded, and it is one of two shapes. After a check stopped the last turn, it is `additionalContext` handing the agent the conflicts with the user's message. For a typed `actual override <rule-id\|all> [code] [reason]` (or `/override`), the override is recorded and the reply is `{"continue":false,"stopReason":…}`, which keeps the prompt from the agent and tells the user what was overridden. The CLI records nothing when the hook's environment carries `CODEX_THREAD_ID` or `CODEX_SESSION_ID`, which the agent's own shell commands have |
 | `rules-brief.sh` | `PostToolUse` on `Bash`, `PreToolUse` on `Edit\|Write` | Codex has no Read tool. On `Bash` the CLI briefs the files a read-only command names (`cat`, `head`, `tail`, `sed -n`, `grep`, `rg`, `nl`, `wc` and similar, after a leading `cd`; no output redirection, no command substitution, at most two files). `Edit\|Write` is the alias Codex matches `apply_patch` by, and the CLI briefs the files the patch adds or updates, before it applies. No mod stands this down. The hook passes `--max-session-chars` (`ACTUAL_RULES_BRIEF_MAX_SESSION_CHARS`, default 48000) and the other four limits when they are plain numbers, and the CLI enforces the cap and says once when it is spent. The CLI's reply opens with a `systemMessage`, such as `Actual AI: briefed 2 ADRs · 7 rules · src/a.ts`, because Codex shows `additionalContext` to the model only and has no mod to write a transcript row; Codex shows the line to the user and keeps it out of the model's context. `ACTUAL_RULES_BRIEF_NOTICE=off` passes `--no-brief-notice`, which drops it |
-| `plan-gate.sh` | `Stop` | Codex has no `ExitPlanMode`. The hook runs on every `Stop` and `actual plan-check --codex-hook` reads the turn's mode and plan from the rollout at `transcript_path`: outside Plan mode it prints nothing. The hook passes `--codex-ask` (see `impl-gate.sh`), so a conflicting plan ends the turn with `{"continue":false,"stopReason":…}` and waits for the user. Without the flag it gets `{"decision":"block","reason":…}` and the agent revises it in the same turn. Either way the user has seen the first draft. Silent on a missing, unreadable or too-old CLI, which `impl-gate.sh` reports on the same `Stop` |
-| `impl-gate.sh` | `Stop` | `impl-check --codex-hook`, which skips a Plan-mode turn. Its reply is already Codex's `Stop` shape, so it is forwarded after the check below rather than re-rendered. Codex has no mod to raise the denial dialog, so the hook passes `--codex-ask`: a conflict ends the turn with `{"continue":false,"stopReason":…}`, which lists the conflicts and the two answers (reply to revise, or type `actual override …`). The CLI keeps the conflicts for `turn-start.sh` to hand to the agent with the next message. A stop outranks a block from the other `Stop` hooks. Under `ACTUAL_UNATTENDED=on` or `ACTUAL_OVERRIDE_DIALOG=off` the flag is left out, and a conflict is a `{"decision":"block"}` that sends the agent back at once. The hook also passes `--codex-picker` unless `ACTUAL_CODEX_PICKER=off`. The CLI then reads the rollout's tool list: when `request_user_input` works in the turn's mode (Plan always, Default with Codex's `default_mode_request_user_input` feature), the conflict is instead a `{"decision":"block"}` telling the agent to show the user a picker. `gate-answer.sh` reads the answer. A picker that goes unanswered over the same diff or plan ends the turn with the text stop at the next check, without judging again. On a CLI without `codex-hook` it stands down with a one-line notice |
+| `plan-gate.sh` | `Stop` | Codex has no `ExitPlanMode`. The hook runs on every `Stop` and `actual plan-check --codex-hook` reads the turn's mode and plan from the rollout at `transcript_path`: outside Plan mode it prints nothing. The hook passes `--codex-ask` (see `impl-gate.sh`), so a conflicting plan ends the turn with `{"continue":false,"stopReason":…}` and waits for the user. Without the flag it gets `{"decision":"block","reason":…}` and the agent revises it in the same turn. Either way the user has seen the first draft. Silent on a CLI the plugin cannot run on, which `impl-gate.sh` blocks on in the same `Stop` |
+| `impl-gate.sh` | `Stop` | `impl-check --codex-hook`, which skips a Plan-mode turn. Its reply is already Codex's `Stop` shape, so it is forwarded after the check below rather than re-rendered. Codex has no mod to raise the denial dialog, so the hook passes `--codex-ask`: a conflict ends the turn with `{"continue":false,"stopReason":…}`, which lists the conflicts and the two answers (reply to revise, or type `actual override …`). The CLI keeps the conflicts for `turn-start.sh` to hand to the agent with the next message. A stop outranks a block from the other `Stop` hooks. Under `ACTUAL_UNATTENDED=on` or `ACTUAL_OVERRIDE_DIALOG=off` the flag is left out, and a conflict is a `{"decision":"block"}` that sends the agent back at once. The hook also passes `--codex-picker` unless `ACTUAL_CODEX_PICKER=off`. The CLI then reads the rollout's tool list: when `request_user_input` works in the turn's mode (Plan always, Default with Codex's `default_mode_request_user_input` feature), the conflict is instead a `{"decision":"block"}` telling the agent to show the user a picker. `gate-answer.sh` reads the answer. A picker that goes unanswered over the same diff or plan ends the turn with the text stop at the next check, without judging again. It is also the `Stop` hook that blocks on a CLI the plugin cannot run on (`plan-gate.sh` stays silent then, so a turn says it once) |
 | `gate-answer.sh` | `PostToolUse` on `request_user_input` | Codex only. With the picker (below), the gates send the agent back with the exact `request_user_input` call to make, and this hook hands the result to `impl-check --codex-hook`. The CLI accepts only answers to question ids it issued (`actual_choice_<nonce>`, `actual_reason_<nonce>`), never with `CODEX_THREAD_ID` or `CODEX_SESSION_ID` set. It replies with the agent's next step as PostToolUse `additionalContext`: the conflicts to fix (Revise), the "why" picker to show (Override), or, after the why answer, that the rules were overridden (source `session_dialog`) and the turn should end. An envelope with no gate question id spawns no CLI beyond the throttled refresh |
-| `session-summary.sh` | `Stop` | Codex only. `actual session summary --codex-hook` prints the summary line as `{"systemMessage":…}` when it changed since it was last shown; Codex shows it to the user and never to the model. `ACTUAL_RULES_BRIEF=off` silences it |
+| `session-summary.sh` | `Stop` | Codex only. `actual session summary --codex-hook` prints the summary line as `{"systemMessage":…}` when it changed since it was last shown; Codex shows it to the user and never to the model. Silent when briefing is off for both reads and writes (`ACTUAL_RULES_BRIEF=off`, or `ACTUAL_RULES_BRIEF_READS=off` with `ACTUAL_RULES_BRIEF_WRITES=off`) or `ACTUAL_HOOKS=off` |
 
 There is no `SessionEnd` registration, no transcript row and no `/rules-brief`
 pane: Codex gives a hook no way to write either (the brief's `systemMessage` line
@@ -335,8 +344,9 @@ governance state on a given turn, because `plan-check` returns before reading it
 outside Plan mode and `impl-check` returns before reading it in Plan mode. A block
 starts a continuation in the same turn, on which every `Stop` hook runs again.
 
-Codex records hook trust against the plugin's whole content, so each release asks
-the user to review the hooks again (see CONTRIBUTING.md).
+Codex trusts each user-level entry by its command, timeout, matcher and position, so a
+release that changes only the scripts never asks the user to review the hooks again;
+one that changes an entry does (see CONTRIBUTING.md).
 
 ### This is an advisory gate, not an enforcement boundary
 
@@ -345,9 +355,13 @@ oversights before they ship, but it is not a security control, and several
 deliberate design choices mean it fails open rather than blocking under real-world
 conditions:
 
-- **Any infrastructure problem fails open** — no `actual` CLI installed, no runner
-  available, the judge call itself failing, no plan text or diff resolvable, no rules
-  directory readable. All of these degrade to a non-blocking notice, never a deny.
+- **Any infrastructure problem fails open** — no runner available, the judge call
+  itself failing, no plan text or diff resolvable, no rules directory readable. All of
+  these degrade to a non-blocking notice, never a deny. The one exception is the CLI
+  itself: in a repository with rules, a CLI that is missing, cannot run, or is too old
+  for the plugin (or a plugin too old for the CLI) blocks prompts, plans, edits and the
+  end of a turn with what to install or run, since governance that cannot run must not
+  look like governance that passed. `ACTUAL_PLAN_GATE=off` still turns it off.
   A hook that could get stuck or wrongly block on its own dependencies being
   unavailable would make the tool itself unreliable for reasons that have nothing to
   do with the plan or the diff.
@@ -385,9 +399,10 @@ guarantee nothing gets past it.
 
 Past the ADR refresh step, all hooks are silent no-ops (no output, exit 0) unless the resolved rules directory has at least one `*.md` file, apart from `plan-approval.sh` once the user turns on unattended mode and `preflight.sh` where `docs/adr/` holds decision files. By default that directory is `.actual/rules/`; `ACTUAL_RULES_DIR` can select another. The refresh is one CLI call per hook in any repository, and in one that no decision governs, its only output is one message, said once: that no decision governs yet, and that the adr-bootstrap skill can draft a first set.
 
-The gates also never hard-fail. If the CLI is missing, too old, or crashes, the hook
+The gates also never hard-fail. If the CLI crashes, times out or fails, the hook
 reports the problem and **makes no blocking decision**, leaving the turn to proceed
-normally. Only an explicit **deny** from `plan-check`/`impl-check` (JSON decision or
+normally. A CLI that is missing, cannot run, or is too old blocks instead (see
+"Requirements"). Otherwise only an explicit **deny** from `plan-check`/`impl-check` (JSON decision or
 exit 2) can block, and only when the wrapper can read it: a verdict that carries a
 `\uXXXX` escape anywhere, or a duplicate `permissionDecision` key, is refused with a
 notice saying the material was not checked, because the wrapper matches bytes and
@@ -423,21 +438,8 @@ carrying `adr_id`, `root`, `paths` and the like. The plugin never parses it. It 
 govern a file. Files without a header are still the original format, and a repository
 can hold both.
 
-The CLI must be 0.9.0 or later to read the header. `rules brief --help` names the
-capability marker `adr-header-v2` on a CLI that does, and the hooks probe for that
-literal rather than comparing versions. A repository with a headed rule file and a CLI
-without the marker is the one state that changes anything:
-
-- `preflight.sh` emits an upgrade message (an instruction to the agent, escalated like
-  the `plan-check` and `impl-check` ones) instead of the success message.
-- `plan-gate.sh` and `impl-gate.sh` fail open with a one-line notice naming the
-  upgrade, and run no check.
-- `rules-brief.sh`, `turn-start.sh` and the mod's briefing stand down silently (the mod
-  logs one `OLD CLI` row a session), because a brief built from the wrong scope would
-  mislead and a notice on every read would be noise.
-
-v1 repositories, and every CLI that names the marker, behave exactly as before. The
-override syntax `<doc-slug>::<rule-id>` is unchanged.
+Every CLI the plugin supports (see "Requirements") reads the header. v1 repositories are not affected. The override
+syntax `<doc-slug>::<rule-id>` is unchanged.
 
 ### Which repository root is governed
 
@@ -527,12 +529,17 @@ place that distinction is applied.
 
 | Variable | Effect |
 |----------|--------|
-| `ACTUAL_PLAN_GATE=off` | Disable all of this plugin's governance hooks (`plan-gate.sh`, `plan-approval.sh`, `impl-gate.sh`, `report-use-allow.sh`, `turn-start.sh`, `rules-brief.sh`, `session-end.sh`, `session-summary.sh` and `preflight.sh`, including its minimum-version check), and with them the ADR refresh step |
+| `ACTUAL_HOOKS=off` (or its old name, `ACTUAL_PLAN_GATE=off`) | Disable all of this plugin's governance hooks (`plan-gate.sh`, `plan-approval.sh`, `impl-gate.sh`, `report-use-allow.sh`, `turn-start.sh`, `rules-brief.sh`, `session-end.sh`, `session-summary.sh` and `preflight.sh`), including the version blocks and the session-start update, and with them the ADR refresh step. The `allHooks` row under `/plugin` does the same; `ACTUAL_HOOKS=on` forces them on over the row. The mod's session-summary band is hidden too |
+| `ACTUAL_PLAN_CHECK=off` | Disable `plan-gate.sh` alone, and the plan check with it; `impl-gate.sh` and briefing keep running. Same as the `planCheck` row; `=on` forces it on over the row |
+| `ACTUAL_IMPL_CHECK=off` | Disable `impl-gate.sh` alone, the check of each turn's diff; `plan-gate.sh` and briefing keep running. Same as the `implCheck` row; `=on` forces it on over the row |
+| `ACTUAL_RULES_BRIEF_READS=off` | Disable briefing on reads alone: `rules-brief.sh` on `PostToolUse` and the mod's Read and shell-read briefs. Writes are still briefed. Same as the `briefReads` row; `=on` forces it on over the row |
+| `ACTUAL_RULES_BRIEF_WRITES=off` | Disable briefing on writes alone: `rules-brief.sh` on `PreToolUse` (Edit, Write, Codex's apply_patch) and the mod's Edit and Write briefs. Reads are still briefed. Same as the `briefWrites` row; `=on` forces it on over the row |
 | `ACTUAL_RULES_DIR` | Govern against a different rules directory (e.g. a subproject in a monorepo). The governance checks and briefing forward the resolved path to the CLI as `--rules-dir`; `session-end.sh` uses it only to check applicability. `plan-check`/`impl-check` must honor that flag rather than rediscovering rules from cwd. The ADR refresh step runs only for a directory named `.actual/rules`, with the folder holding it as its root, and a relative path counts from the hook's working directory |
 | `ACTUAL_PLAN_CHECK_MAX_ROUNDS` | Override `plan-check --claude-hook`'s round limit (default 3). Independent of the variable below — the two commands' revision loops are budgeted separately, even though they share session state |
-| `ACTUAL_TURN_START_LOG` | Path of a file `turn-start.sh` appends the CLI's output and exit status to, for diagnosing a turn-start record that is never written, or a `skipped` line when the CLI has no `UserPromptSubmit` dispatch. Unset by default, which keeps the hook fully silent; set, the hook is still silent on stdout and stderr |
+| `ACTUAL_TURN_START_LOG` | Path of a file `turn-start.sh` appends the CLI's output, stderr and exit status to, for diagnosing a turn-start record that is never written. Unset by default, which keeps the hook fully silent; set, the hook is still silent on stdout and stderr |
 | `ACTUAL_IMPL_CHECK_MAX_ROUNDS` | Override `impl-check --claude-hook`'s round limit (default 3) |
 | `ACTUAL_GATE_RANK=off` | Make `plan-gate.sh` and `impl-gate.sh` pass `--no-rank`, so the CLI selects the rules to judge with its first pass alone. By default a CLI that ranks in a hook scores the candidate rules with the configured runner before its judge, whenever its first pass finds more than it judges, within 35 seconds; this saves that call's time and model quota at the cost of selecting less precisely |
+| `ACTUAL_PROMPT_RANK=off` | Skip the task rank (CLI 0.19.0 or later). By default the CLI scores the rules a session's first substantive prompt matches with the configured runner, in a background process the prompt doesn't wait for, and `rules brief` then names the rules the task is about first when a file is governed by more decisions than a brief carries. The gates' own scores from `plan-check` and `impl-check` are kept for the brief too, whatever this says, because those ranks run anyway. Nothing reads this variable but the CLI, so no hook passes a flag for it. Saves one model call per session at the cost of ordering briefs by the file's path alone |
 | `ACTUAL_OVERRIDE_DIALOG=off` | Stop the mod asking the user how to handle a `plan-check` or `impl-check` denial: the agent reads the denial as the CLI wrote it and revises on its own. A typed `/actual:override` still works. In Codex, it stops the gates passing `--codex-ask`, so a conflict sends the agent back instead of ending the turn; a typed `actual override` still works. On by default; `=on` forces it on over the `overrideDialog` row, except in unattended mode, which always turns it off |
 | `ACTUAL_CODEX_PICKER=off` | Codex only: keep the gates from passing `--codex-picker`, so a conflict always ends the turn with the typed choices, even where the agent could show a picker |
 | `ACTUAL_UNATTENDED=on` | Unattended mode, for an agent nobody is watching: `plan-approval.sh` approves every plan that reaches Claude Code's plan dialog, which is a plan `plan-gate.sh` passed or could not check, in any repository; the mod's denial dialog is off whatever `ACTUAL_OVERRIDE_DIALOG` says. In Codex it leaves out `--codex-ask` the same way, so a conflict sends the agent back rather than waiting for someone. Off by default; `=off` forces it off over the `unattended` row. Never set it where a person reviews plans |
@@ -688,62 +695,37 @@ The hook always invokes `actual impl-check --claude-hook --rules-dir <dir>`, sam
 ### Requirements
 
 The hooks need the `actual` CLI at the version `MIN_CLI_VERSION` names in
-`hooks/lib/bootstrap.sh`, or newer. In a repository with rules, `preflight.sh`
-compares `actual --version` with it at `SessionStart` and on an older CLI asks the
-agent to offer the upgrade. The command comes from `actual version --json`, which
-names the one for the channel that installed the CLI without making a network
-request. The agent runs it on a yes, so it is passed on only when it is one of the
-two actual-cli uses, compared whole: `brew upgrade actual-software/actual/actual`, or
-`npm install -g @actualai/actual` with or without `@latest`. Any other answer, and a
-CLI older than that subcommand, gets both the npm and Homebrew commands, with a way
-to tell which one installed it, since running the other would leave a second copy on
-`PATH`. A CLI installed some other way gets the actual-releases page.
+`hooks/lib/bootstrap.sh` (0.19.0, the first with `actual update --auto`), or newer.
+The installed version comes
+from `actual --version`, cached per binary under `~/.cache/actual-skill` and read
+again at every `SessionStart` and every prompt, so an upgrade is seen on the next
+turn. A `--version` that names no version, or is still running after
+`CLI_CALL_TIMEOUT` seconds, blocks nothing.
 
-Under Codex the requirement is the `codex-hook` capability instead, first shipped in
-actual-cli `CODEX_HOOK_MIN_CLI` (0.15.0). `preflight.sh` probes for the marker in
-`actual plan-check --help` rather than comparing versions, so a build that has it
-passes whatever its version reads, and one without it gets the same upgrade offer,
-with the same command selection, while every other Codex hook stands down.
+In a repository with rules, when the CLI cannot govern, every hook a session reaches
+blocks in its own event's way, with one message:
 
-The offer interrupts the task only on a CLI older than `GATES_MIN_CLI_VERSION`, the
-oldest release every check runs in full on, and only when a session starts. On a CLI
-older than 0.7.0, the `Stop` check misses work committed during a turn, because
-`turn-start.sh` needs that release's `UserPromptSubmit` dispatch. SessionStart fires
-again on resume, clear, compact and fork, and each of those repeats the news with the
-offer at a pause, asking the agent not to repeat it once the user has declined. A CLI
-between that floor and `MIN_CLI_VERSION` runs every check, so the agent is told
-governance is active and offers the upgrade at a pause.
+| Event | Hook | What happens |
+|-------|------|--------------|
+| `SessionStart` | `preflight.sh` | The user sees the message |
+| `UserPromptSubmit` | `turn-start.sh` | The prompt is blocked |
+| `PreToolUse` on `ExitPlanMode` | `plan-gate.sh` | The plan is denied |
+| `PreToolUse` on `Edit\|Write` (Codex: `apply_patch`) | `rules-brief.sh` | The edit is denied |
+| `Stop` | `impl-gate.sh` | The turn continues once so the agent tells the user; when the `Stop` already follows one a hook forced (`stop_hook_active`), only the user is told, so it cannot loop |
 
-A CLI that is on `PATH` but fails `actual --version` runs no check at all, which is
-how npm's launcher behaves when its platform package is missing. Where rules are
-committed, `preflight.sh` interrupts with the reinstall commands for both channels,
-`npm install -g @actualai/actual` and `brew reinstall actual-software/actual/actual`,
-and a way to tell which one installed it. Like the install offer for a CLI missing
-from `PATH`, it interrupts at every SessionStart and asks the agent not to repeat it
-once the user has declined. A `--version` that succeeds but names no
-version prompts nothing, and neither does one still running after `CLI_CALL_TIMEOUT`
-seconds, since a slow machine is not a broken install. `version --json` has the same
-bound, and the two commands stand in for an answer that does not arrive.
+Reads, the session line and `SessionEnd` stay silent. The messages:
 
-A CLI too old for `plan-check` or `impl-check` is also caught where those run: the
-relevant gate emits an upgrade message instead of a flag error. In `impl-gate.sh`
-that is a one-line warning, because Stop's `systemMessage` is shown to the user and
-does not reach Claude; the instruction to the agent is the SessionStart text above.
-
-| Feature | Minimum `actual` | Probe |
-|---------|------------------|-------|
-| `plan-check` (plan gate) | earlier releases; any current CLI has it | `actual plan-check --help` |
-| `impl-check` (Stop gate) | earlier releases; any current CLI has it | `actual impl-check --help` |
-| Turn-start marker | 0.7.0 | `actual impl-check --help` names `UserPromptSubmit` |
-| `rules brief` (briefing) | earlier releases; any current CLI has it | `actual rules brief --help` |
-| Rule files with a YAML header (ADR header v2) | 0.9.0 | `actual rules brief --help` names `adr-header-v2` |
-
-A repository with headed rule files and a CLI below 0.9.0 gets an upgrade instruction at `SessionStart`,
-and each gate prints this instead of running a check:
-
-> Actual governance stood down: .actual/rules/ uses the ADR header v2 format, which the installed `actual` CLI is too old to read (needs 0.9.0+), so this plan was not checked against them. Upgrade with `npm install -g @actualai/actual@latest` or `brew upgrade actual-software/actual/actual`.
-
-(`impl-gate.sh` says "this turn's diff was not checked against them".)
+- Missing: `Actual can't find the actual CLI on this session's PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.`
+- On `PATH` but `actual --version` fails: `The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.`
+- Too old: `This Actual plugin needs actual <min> or newer (you have <installed>). Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again.` (Before 0.19.0, `actual self-update` only prints that command for a Homebrew or npm install.)
+- Missing while actual upgrades itself (`cli_upgrade_in_progress`: the CLI holds the flock on `<config dir>/self-update.lock` while npm or Homebrew runs, which may remove the binary for a moment): after one more look a second later, `The actual CLI is updating right now. Try again in a minute.`
+- Each of the first three ends with `To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.` (`OFF_SWITCH_ADVICE`).
+- From actual 0.19.0 the CLI makes the same call from its side: every hook call carries
+  `ACTUAL_PLUGIN_VERSION`, read from the host's manifest (`.claude-plugin/plugin.json`,
+  or `.codex-plugin/plugin.json` under Codex), and a CLI that no longer supports itself
+  or this plugin exits 78 with a one-line message on stderr, which the hooks show as it
+  is, such as `Your Actual plugin 1.0.0 is too old for actual 0.19.0. Run "actual plugin update", then restart Claude Code.`
+  Any other exit status (3 for an API error, say) keeps the gates' fail-open notice.
 
 ### The revision loop, overrides, and round limits
 
@@ -1149,5 +1131,5 @@ For anything not covered by this skill or its reference files, fetch the CLI doc
 - **Getting Started**: https://github.com/actual-software/actual-cli/blob/main/docs/GETTING_STARTED.md — installation, runners, the full command list, config keys and environment variable overrides
 - **Actual.AI Plugin in depth**: https://github.com/actual-software/actual-cli/blob/main/docs/HOW_IT_WORKS.md — the checks and `check-override`, `rules`, sign-in and troubleshooting, each with a Direct CLI section
 - **ADR commands**: https://github.com/actual-software/actual-cli/blob/main/docs/ADR_COMMANDS.md — writing and checking decisions with `actual adr`, and managing them in Actual AI
-- **LLM summary**: https://cli.actual.ai/llms.txt — concise machine-readable overview
+- **docs.actual.ai index**: https://docs.actual.ai/llms.txt — one line per page of the docs for released versions, each linking the page's markdown
 - **adr-bot and the Advisor**: https://github.com/actual-software/actual-cli/blob/main/docs/ADR_BOT_AND_ADVISOR.md — their full reference

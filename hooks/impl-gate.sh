@@ -40,30 +40,33 @@
 # and render_stop_verdict keeps it.
 #
 # Fail-open contract, identical to plan-gate.sh: no committed rules -> silent
-# no-op; no `actual` binary, or one too old for `impl-check` -> a notice,
-# never a block; any unexpected condition -> let the turn end normally. Only
-# an explicit deny from `impl-check` can force continuation.
+# no-op; any unexpected condition -> let the turn end normally. Only an
+# explicit deny from `impl-check` can force continuation, and a CLI this plugin
+# cannot run on (missing, unable to run, too old, or refusing this plugin's
+# version with exit VERSION_BLOCK_EXIT): the turn continues once so the agent
+# tells the user what to fix, and a Stop that already follows a forced one
+# (stop_hook_active) only tells the user, so it cannot loop.
 #
 # Codex (ACTUAL_HOOK_HOST=codex) runs this on the same Stop as plan-gate.sh.
 # `actual impl-check --codex-hook` prints nothing for a Plan-mode turn, which
 # makes no edits, and otherwise replies in Codex's own Stop shape, so its reply
 # is forwarded after an exact-shape check rather than re-rendered. This script
-# is also the one that tells a Codex user the CLI is missing, unreadable or too
-# old; plan-gate.sh stays quiet about those so a turn says it once.
+# is also the one that blocks for a Codex user whose CLI is missing, unusable
+# or too old; plan-gate.sh stays quiet about those so a turn says it once.
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
 # 1. Drain stdin before any early exit, so the caller never sees SIGPIPE.
 payload=$(cat)
 
-# 2. Explicit opt-out, shared with plan-gate.sh -- one switch disables all
-#    of this plugin's governance hooks. Also a no-op inside actual-cli's own
+# 2. Explicit opt-out: ACTUAL_IMPL_CHECK=off for this check alone, or the
+#    master switch for every hook. Also a no-op inside actual-cli's own
 #    subprocesses, or this hook would recurse (see inside_actual_subprocess).
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] || inside_actual_subprocess; then
+if impl_check_off; then
   exit 0
 fi
 
@@ -76,42 +79,16 @@ adr_refresh_first turn
 #    all -- so installing the plugin is invisible in unrelated repositories.
 #    Unconditional: this must fire and decide on its own regardless of
 #    whether plan-gate.sh ran earlier in this session.
-#    The rules directory is resolved once, here, and reused by 4b and 5 (it
+#    The rules directory is resolved once, here, and reused by 4 and 5 (it
 #    spawns `git rev-parse`), before the cd below for the reason plan-gate.sh gives.
 dir=$(rules_dir)
 if ! rules_present "$dir"; then
   exit 0
 fi
 
-# 4. Rules exist but the CLI is missing: say so, decide nothing. A Stop
-#    hook's fail-open notice can only ever be user-facing (see
-#    emit_stop_notice's comment): Stop has no channel that reaches Claude
-#    without also forcing continuation, and a missing CLI must never force
-#    continuation. stop_install_notice is the short user-facing form;
-#    install_message is an instruction to the agent and belongs on
-#    SessionStart, where that text actually reaches Claude.
-if ! have_actual; then
-  emit_stop_notice "$(stop_install_notice)"
-  exit 0
-fi
-
-# 4b. ADR header v2 rule files the installed CLI cannot read: stand down with
-#     the one-line user-facing notice, same channel and reason as step 4.
-#     Under Codex this Stop also covers Plan-mode turns, where plan-gate.sh stays
-#     silent and no diff exists, so the wording names the turn, not a diff.
-if adr_v2_unsupported "$dir"; then
-  if is_codex_host; then
-    emit_stop_notice "$(adr_v2_standdown_notice "this turn was not checked against them")"
-  else
-    emit_stop_notice "$(adr_v2_standdown_notice "this turn's diff was not checked against them")"
-  fi
-  exit 0
-fi
-
-# 4c. Codex needs a CLI that speaks its hook contract; an older one rejects
-#     --codex-hook. Same channel and reason as 4b.
-if is_codex_host && ! have_codex_hook; then
-  emit_stop_notice "$(codex_standdown_notice)"
+# 4. Rules exist but the CLI cannot govern them: block, saying what to fix.
+if block=$(cli_block_message "$dir"); then
+  emit_version_block Stop "$block" "$payload"
   exit 0
 fi
 
@@ -146,13 +123,11 @@ case "$status" in
     fi
     exit 0
     ;;
+  "$VERSION_BLOCK_EXIT")
+    emit_version_block Stop "$(version_refusal "$stderr_file")" "$payload"
+    exit 0
+    ;;
   2)
-    # Unknown subcommand: a CLI with plan-check but no impl-check yet
-    # (pre-AK-755), fail open with upgrade guidance.
-    if is_unrecognized_impl_check "$stderr_file"; then
-      emit_stop_notice "$(stop_impl_upgrade_notice)"
-      exit 0
-    fi
     # The CLI rejected its own arguments before judging anything. Blocking
     # here would repeat at every Stop with no round limit to end it.
     if is_cli_usage_error "$stderr_file"; then

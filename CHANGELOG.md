@@ -8,12 +8,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- adr-bootstrap no longer has you read and tick every draft. It lists each in one line (title, MUST and SHOULD counts, scope) and asks once: Accept all (recommended), Review one by one (Accept, Edit or Skip, with the full text only there), or Choose some. Past about 15 drafts it groups them by area and asks per group, and for 100 or more, or whenever you'd rather choose in your editor, it writes a review file under `docs/adr/drafts/` with a `keep` column and creates what you keep. Converting many files with `normalize` asks a question shared by many files once, grouped the same way, instead of once per file. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap#your-picks)
 - adr-bootstrap no longer caps its foundation set at ten ADRs. It drafts one for every decision in scope that warrants an ADR, ranked by how much code each governs, and a large set is answered the way 2.2.0 added: Accept all, group by group, or in a review file. A pattern the code follows only in part is drafted only when it's clear which way the code is going, and is otherwise named in the report as undecided
+
+## [3.1.1] - 2026-12-01
+
+### Fixed
+- After a compaction or `/clear` in Claude Code, rules are briefed again on the next read of a file they govern. They were dropped from the agent's context but still counted as shown, so they never came back. The per-session briefing cap now starts over at a compaction or clear too, so a session that reached it is briefed again. In Codex, where the CLI keeps the cap, that needs an Actual CLI newer than 0.19.0. Plugin version 3.1.1. See [Hooks](https://docs.actual.ai/plugin/hooks)
+
+## [3.1.0] - 2026-12-01
+
+### Added
+- Switches to turn off the plugin's hooks, all at once or one at a time: the plan check, the check of each turn's changes, rule briefing on file reads and rule briefing on file writes. Each is a row under `/plugin` and a variable, `ACTUAL_HOOKS`, `ACTUAL_PLAN_CHECK`, `ACTUAL_IMPL_CHECK`, `ACTUAL_RULES_BRIEF_READS` and `ACTUAL_RULES_BRIEF_WRITES`, set to `off`. `ACTUAL_PLAN_GATE=off` and `ACTUAL_RULES_BRIEF=off` work as before.
+
+### Changed
+- Turning off every hook (`ACTUAL_HOOKS=off`, `ACTUAL_PLAN_GATE=off` or the "Hooks: run Actual's hooks" row) now also hides the session summary row above the prompt in Claude Code, which used to stay. When the CLI can't govern a session, the message now names `ACTUAL_HOOKS=off` as the way to work without Actual. Plugin version 3.1.0. See [Settings](https://docs.actual.ai/plugin/settings)
+
+## [3.0.0] - 2026-12-01
+
+### Changed
+
+- Codex's suggested prompt for the plugin is now "Show which ADRs govern this repository."
+- The plugin needs `actual` 0.19.0 or later. In a repository with rules, a missing `actual` CLI, one that cannot run, or one older than that now blocks the session's prompts, plans, edits and turn ends with what to install or run, instead of an offer the agent could pass over. A CLI that refuses this plugin's version (actual 0.19.0 or later) is shown the same way. The message names the Homebrew and npm upgrade commands. Each of these messages also names `ACTUAL_PLAN_GATE=off`, which still turns it off. While actual is updating itself, you're told to try again in a minute instead. [Hooks](https://docs.actual.ai/plugin/hooks)
+- In Claude Code and Codex, with actual 0.19.0 or later, the CLI keeps itself and the plugin up to date: it checks as each new session starts, waiting at most 20 seconds, and a new plugin version loads in your next session. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn this off. [Install the plugin](https://docs.actual.ai/install-plugin)
+- In Codex you trust the plugin's hooks once; a plugin update asks again only when it changes the hooks themselves. The hooks now live in your own `~/.codex/hooks.json`, after any hooks of yours. Run `actual plugin update` once after installing or updating to this version to turn the hooks on. Until then the hooks don't run. [Install the plugin](https://docs.actual.ai/install-plugin#codex-plugin)
+
+## [2.2.2] - 2026-12-01
+
+### Changed
+- The plugin's homepage, the CLI install offer and the `actual` skill's documentation list point to docs.actual.ai, and this repository's README and docs pages now link there. See [Install the CLI](https://docs.actual.ai/install-cli) and [Install the plugin](https://docs.actual.ai/install-plugin)
+
+## [2.2.1] - 2026-12-01
+
+### Changed
+- The `actual` skill's normalize steps answer the new `deciders` question as a string, and show the reason a `scope` question gives when Actual CLI found that a model's scope missed a path a policy names or reached only configuration or docs files. Needs an Actual CLI newer than 0.18.0 for those questions. See [actual adr normalize](https://docs.actual.ai/cli/adr#actual-adr-normalize)
 
 ## [2.2.0] - 2026-12-01
 
-### Changed
-- adr-bootstrap no longer has you read and tick every draft. It lists each in one line (title, MUST and SHOULD counts, scope) and asks once: Accept all (recommended), Review one by one (Accept, Edit or Skip, with the full text only there), or Choose some. Past about 15 drafts it groups them by area and asks per group, and for 100 or more, or whenever you'd rather choose in your editor, it writes a review file under `docs/adr/drafts/` with a `keep` column and creates what you keep. Converting many files with `normalize` asks a question shared by many files once, grouped the same way, instead of once per file. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap#your-picks)
+### Added
+- Reads and writes outside the gates are briefed with your task in mind. With Actual CLI 0.19.0 or later, your first prompt of a session that says what the task is (20 characters or more) has your configured model score the rules it matches, in the background, so the prompt isn't held up; the plan and implementation checks add the scores their own rank gives against the plan and the diff, at no extra cost. When a file is governed by more decisions than a brief carries, the brief then names the ones the task is about first, and the ones scored unrelated last, where it used to order them by the file's path alone. It only reorders what the path search found: nothing is dropped or added. One model call per session, off the prompt's path, and the ranking keeps rule ids and scores only, never your prompt. Set `ACTUAL_PROMPT_RANK=off` to skip the call. Plugin version 2.2.0. See [Rule briefs](https://docs.actual.ai/guides/rule-briefs) and [Settings](https://docs.actual.ai/plugin/settings), updated in [docs#29](https://github.com/actual-software/docs/pull/29)
 
 ## [2.1.3] - 2026-12-01
 
@@ -34,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.0] - 2026-12-01
 
 ### Changed
+
 - The plugin's ids follow its name: plugin `actual-cli` is now `actual`, marketplace `actual-cli-skills` is now `actual-ai`, and the repository is `actual-software/actual-plugin`. See [Install the plugin](https://docs.actual.ai/install-plugin)
 - The override command is `/actual:override`, and the checks' denials name it that way whichever Actual CLI wrote them. See [Slash command](https://docs.actual.ai/plugin/slash-command) and [Hooks](https://docs.actual.ai/plugin/hooks)
 - The drafting skills run as `/actual:adr-draft` and `/actual:adr-bootstrap` in Claude Code. See [The adr-draft skill](https://docs.actual.ai/plugin/skills/adr-draft) and [The adr-bootstrap skill](https://docs.actual.ai/plugin/skills/adr-bootstrap)

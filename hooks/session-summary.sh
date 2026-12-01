@@ -9,7 +9,7 @@
 # shown, and records it as shown, so a turn that briefed nothing new says
 # nothing.
 #
-# Registered in hooks/codex-hooks.json only. Under Claude Code the mod owns the
+# Registered in hooks/codex-user-hooks.json only. Under Claude Code the mod owns the
 # line, so this exits at once there.
 #
 # Silent on every failure: no rules, no CLI, an old CLI, a crash, or any reply
@@ -19,7 +19,7 @@
 
 set -uo pipefail
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT_DIR=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=lib/bootstrap.sh
 . "${SCRIPT_DIR}/lib/bootstrap.sh"
 
@@ -32,19 +32,16 @@ is_codex_host || exit 0
 # Its news waits for the next prompt, since this reply takes only its line.
 adr_refresh_first turn
 
-# The line reports briefing, so briefing's own switch silences it as well as
-# the master one.
-if [ "${ACTUAL_PLAN_GATE:-on}" = "off" ] \
-   || [ "${ACTUAL_RULES_BRIEF:-on}" = "off" ] || inside_actual_subprocess; then
+# The line reports briefing, so with briefing off for both reads and writes it
+# goes too, as it does with the master switch.
+if brief_off read && brief_off write; then
   exit 0
 fi
 
 repo_root=$(resolve_repo_root)
 dir=$(rules_dir "$repo_root")
-if ! rules_present "$dir" || ! have_actual; then
-  exit 0
-fi
-if adr_v2_unsupported "$dir" || ! have_codex_hook; then
+# impl-gate.sh, on the same Stop, already says what to fix.
+if ! rules_present "$dir" || cli_block_message "$dir" >/dev/null; then
   exit 0
 fi
 

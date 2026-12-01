@@ -80,6 +80,10 @@ function world(
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('turn.complete', () => ({ text: '' }))
   on('fs.exists', () => ({ value: true }))
+  on('fs.read', ($, e) => {
+    if (String(e.path).endsWith('/.claude-plugin/plugin.json')) return { value: '{"name":"actual-cli","version":"9.8.7"}' }
+    throw new Error(`ENOENT: ${e.path}`)
+  })
   on('ui.log', () => ({ value: undefined }))
   on('ui.toast', () => ({ value: undefined }))
   on('tool.call', () => ({ ref: 1, result: { stdout: 'OUT', stderr: '' }, text: 'OUT', isReadOnly: true }))
@@ -370,7 +374,7 @@ test('runs the CLI with the session id and the rules directory the briefs use', 
     { argv: ['git', 'rev-parse', '--show-toplevel'], init: { cwd: ROOT, timeoutMs: 2000 } },
     {
       argv: ['actual', 'session', 'summary', '--session', SESSION, '--rules-dir', RULES, '--json'],
-      init: { cwd: ROOT, timeoutMs: 2000 },
+      init: { cwd: ROOT, timeoutMs: 2000, env: { ACTUAL_PLUGIN_VERSION: '9.8.7' } },
     },
   ])
 })
@@ -449,8 +453,23 @@ test('does nothing inside an actual-cli subprocess', async ($, on) => {
   await band.unmount()
 })
 
-test('stays on with ACTUAL_PLAN_GATE=off', async ($, on) => {
-  const w = world(on, { answers: [counts(0, 12)], env: { ACTUAL_PLAN_GATE: 'off' } })
+// Every hook off hides the band too, by either name, and runs no CLI for it.
+for (const env of [{ ACTUAL_HOOKS: 'off' }, { ACTUAL_PLAN_GATE: 'off' }]) {
+  test(`is hidden with ${Object.keys(env)[0]}=off`, async ($, on) => {
+    const w = world(on, { answers: [counts(0, 12)], env })
+    const band = await mountBand($)
+    await $.session.start(start)
+    await $.turn.complete(turn('t1'))
+    await $.classic.SessionStart({ source: 'clear' })
+    await w.clock.settle()
+    expect(await band.read()).toBe('')
+    expect(w.summaries).toEqual([])
+    await band.unmount()
+  })
+}
+
+test('stays on with briefing off, since it counts what the checks recorded too', async ($, on) => {
+  const w = world(on, { answers: [counts(0, 12)], env: { ACTUAL_RULES_BRIEF: 'off' } })
   const band = await mountBand($)
   await $.session.start(start)
   await w.clock.settle()
