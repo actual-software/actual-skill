@@ -86,7 +86,7 @@ When it lists files written elsewhere (or `ls docs/adr/` shows files with no ADR
 Converting is right for a handful of files, each a decision someone wrote. When `discover` lists more than about twenty, look at a sample before offering anything: files that share one template, one commit or one generator's wording (hundreds of near-identical files a tool wrote) record few decisions many times over, and converting each one asks the person about every file and leaves hundreds of rule files that say much the same thing. Then offer two choices in the one question instead:
 
 - **Convert them all**, as above. Say how many files it is, that a prose file needs a model or an extraction each, and that its questions come grouped, so the same question for many files is asked once.
-- **Draft a foundation set from them.** Read them grouped by topic rather than one by one, fold each group into the decision it records, and draft at most ten ADRs to adr-draft's rules as the rest of this skill does, naming in each draft's References the files it came from. The originals stay as they are while the person picks. After the picks are created, offer, in one more question, to move the originals out of `docs/adr/` (to `docs/adr-archive/`, say, where no check, `discover` or refresh reads them) so they don't sit beside the new ADRs as unconverted decisions; move them only on a yes, with `git mv`, and leave them otherwise.
+- **Draft a foundation set from them.** Read them grouped by topic rather than one by one, fold each group into the decision it records, keep only the decisions the code bears out, and draft one ADR per decision to adr-draft's rules as the rest of this skill does, naming in each draft's References the files it came from. The originals stay as they are while the person picks. After the picks are created, offer, in one more question, to move the originals out of `docs/adr/` (to `docs/adr-archive/`, say, where no check, `discover` or refresh reads them) so they don't sit beside the new ADRs as unconverted decisions; move them only on a yes, with `git mv`, and leave them otherwise.
 
 After a no to both, leave the files as they are, as below.
 
@@ -138,13 +138,13 @@ Sort each finding into one of three kinds, and note where it shows: the files an
 
 An ADR is warranted only for an architectural or cross-cutting decision, a convention, constraint or policy future code should follow, that no existing ADR covers, including the files under `docs/adr/` you converted or the person chose to keep as they are. Before you show the drafts, compare each with those files' titles and policies, and drop or fold in any that repeats one. Fold findings that point at one decision into one draft. When findings disagree, such as a stated rule the code breaks, draft the decision they point toward and name the conflict when you show it.
 
-Rank the decisions by how much of the code each one governs and what breaking it would cost, and propose at most ten, most significant first. If nothing in scope warrants an ADR, say so briefly and stop. Don't invent one.
+Rank the decisions by how much of the code each one governs and what breaking it would cost, and propose every one that warrants an ADR, most significant first. There's no cap on the count: the bar above decides what's in the set, and "Let the person choose" keeps a large set quick to answer. Don't pad the set to make it bigger, either. A pattern the code follows only in part warrants an ADR only when the findings show which way it's going; otherwise name it in the report as undecided rather than drafting it. If nothing in scope warrants an ADR, say so briefly and stop. Don't invent one.
 
 Draft each in the shape and to the rules of adr-draft's "Draft the ADR" section, grounded in the files you read.
 
 ## Let the person choose
 
-Most people take the set as proposed, so lead with that, and show each draft's full text only to someone who asks to review it. How you ask depends on how many drafts there are. The survey proposes at most ten, so its set takes the first way; the larger ways are for bigger sets, such as the questions converting many files with `normalize` raises, which the actual skill's `references/adr-discovery.md` asks this way.
+Most people take the set as proposed, so lead with that, and show each draft's full text only to someone who asks to review it. How you ask depends on how many drafts there are, whether the survey proposed them or they're the questions converting many files with `normalize` raises, which the actual skill's `references/adr-discovery.md` asks this way.
 
 Before asking, summarize every draft in one line, numbered in ranked order: its title, how many MUST and SHOULD policies it has, and its scope (`whole repository`, or its globs), followed by what it rests on. For example: `3. Services reach the database through the repository layer: 2 MUST, 1 SHOULD; services/**. Rests on: imports in services/*/db.ts.`
 
