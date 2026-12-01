@@ -3074,6 +3074,30 @@ if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "keeps 1 decision file(s)" \
 else
   fail "the switched-off docs/adr/ notice is wrong" "status=$st ctx=$ctx"
 fi
+# Signed in with no origin remote, the note says why no rule file comes from
+# Actual AI; a checkout with one keeps the usual note.
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO" ACTUAL_TEST_REFRESH=no-remote)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "this checkout has no origin remote" \
+   && ! printf '%s' "$ctx" | grep -qF "files come from this repository's decisions in Actual AI instead" \
+   && printf '%s' "$ctx" | grep -qF "No connected repository to read decisions for"; then
+  pass "docs/adr/, no rule files, signed in with no origin remote: the session start names the missing remote"
+else
+  fail "the signed-in no-remote docs/adr/ notice is wrong" "status=$st ctx=$ctx"
+fi
+RREMOTE="${WORK}/refresh-repo-with-remote"
+mkdir -p "${RREMOTE}/docs/adr"
+git -C "$RREMOTE" init -q
+git -C "$RREMOTE" remote add origin git@github.com:someone/elsewhere.git
+cp "${RREPO}/docs/adr/0001-fake.md" "${RREMOTE}/docs/adr/"
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREMOTE" ACTUAL_TEST_REFRESH=no-remote)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "files come from this repository's decisions in Actual AI instead" \
+   && ! printf '%s' "$ctx" | grep -qF "this checkout has no origin remote"; then
+  pass "docs/adr/, no rule files, signed in with an origin remote: the usual note"
+else
+  fail "a checkout with an origin remote got the no-remote notice" "status=$st ctx=$ctx"
+fi
 OREPO="${WORK}/refresh-no-decisions"
 mkdir -p "${OREPO}/docs/adr/drafts"
 git -C "$OREPO" init -q

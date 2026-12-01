@@ -206,6 +206,8 @@ subcommand="${1:-}"
 #   quoted         an unnormalized list whose message holds quotes, backticks
 #                  and newlines, escaped as JSON escapes them
 #   problems       message null, and two problems, as a slow API leaves
+#   no-remote      signed in, message null, and the problem a checkout with no
+#                  origin remote gets
 #   old            0.14.0 to 0.16.0: clap's "unrecognized subcommand 'refresh'"
 #   no-adr         older still: no `adr` at all
 #   usage          a flag this CLI refuses, an exit 2 that is not the command
@@ -228,13 +230,16 @@ if [ "$subcommand" = "adr" ] && [ "${2:-}" = "refresh" ]; then
   # message (the recommendation), $4 the message as JSON, $5 the problems list.
   nl=$'\n'
   report() {
-    printf '{\n  "mode": "signed-out",\n  "written": [%s],\n  "rewritten": [],\n  "removed": [],\n  "kept": false,\n  "unnormalized": [],\n  "unnormalized_changed": %s,\n%s  "message": %s,\n  "problems": [%s]\n}\n' \
-      "$1" "$2" "$3" "$4" "$5"
+    printf '{\n  "mode": "%s",\n  "written": [%s],\n  "rewritten": [],\n  "removed": [],\n  "kept": false,\n  "unnormalized": [],\n  "unnormalized_changed": %s,\n%s  "message": %s,\n  "problems": [%s]\n}\n' \
+      "${report_mode:-signed-out}" "$1" "$2" "$3" "$4" "$5"
   }
   wrote='Updated .actual/rules/ from docs/adr/: wrote 1 rule file.'
   written="${nl}    \".actual/rules/fake-adr-0001.md\"${nl}  "
   case "${ACTUAL_TEST_REFRESH:-quiet}" in
     quiet) report '' false '' null '' ;;
+    no-remote)
+      report_mode=signed-in report '' false '' null \
+        '"No connected repository to read decisions for: this directory has no origin remote, so the rule files were left as they are."' ;;
     news) report "$written" false '' "\"${wrote}\"" '' ;;
     write)
       mkdir -p "${root}/.actual/rules"
