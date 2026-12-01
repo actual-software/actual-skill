@@ -40,19 +40,36 @@
 // prompt Claude Code stamps as typed at the prompt box.
 
 // The in-session command as the user must type it: Claude Code registers a
-// plugin's commands only under `/<plugin>:<command>`. The CLI's deny text names
-// it too, which is how a deny from a CLI that can record it is recognised.
-export const OVERRIDE_COMMAND = '/actual-cli:override';
+// plugin's commands only under `/<plugin>:<command>`. The gate scripts put it in
+// the CLI's deny text in place of the name the CLI prints
+// (show_override_command in lib/bootstrap.sh), which is how a deny from a CLI
+// that can record it is recognised.
+export const OVERRIDE_COMMAND = '/actual:override';
 
-// A prompt that is this plugin's override command, namespaced or bare, as the
-// CLI's parse_override_prompt accepts it. Another plugin's `/<name>:override`
-// is that plugin's command: the CLI answers it with silence, which would read
-// here as a CLI too old to record it.
-const OVERRIDE_PROMPT = /^\s*\/(?:actual-cli:)?override(?:\s|$)/;
+// The command as the CLI reads it, in every prompt sent to check-override, the
+// dialog's and the typed ones alike. Every CLI since 0.13.0 accepts the bare
+// form, so no CLI release depends on the plugin's name.
+export const CLI_OVERRIDE_COMMAND = '/override';
+
+// The names the CLI prints in its replies: the bare form from the release after
+// 0.18.0, and the plugin's old name up to 0.18.0. The old name goes in the
+// change that raises GATES_MIN_CLI_VERSION to the later release.
+const CLI_NAMES = [CLI_OVERRIDE_COMMAND, '/actual-cli:override'];
+
+// The spans of check-override's replies that name the command, with `%` for
+// it. Only these are rewritten: a reply also quotes rule keys and what the user
+// typed, and a path such as hooks/override-dialog.js holds `/override`.
+const NAMED_IN = ['typed % without naming a rule', 'the syntax: % <', ' via % (reason: ', 'type % yourself'];
+
+// A prompt that is this plugin's override command, namespaced or bare. Another
+// plugin's `/<name>:override` is that plugin's command: the CLI answers it with
+// silence, which would read here as a CLI too old to record it.
+const OVERRIDE_PROMPT = /^\s*\/(?:actual:)?override(?=\s|$)/;
 
 // The sentence of the deny text that hands the user commands to type, from the
-// CLI's hook_deny_reason. Replaced once the user has answered the dialog.
-const INSTRUCTIONS = /Tell the user they can type `\/actual-cli:override[\s\S]*?`actual check-override --help`\)\./;
+// CLI's hook_deny_reason as the gate scripts relay it. Replaced once the user
+// has answered the dialog.
+const INSTRUCTIONS = /Tell the user they can type `\/actual:override[\s\S]*?`actual check-override --help`\)\./;
 
 const GATE = {
   plan: {
@@ -155,7 +172,7 @@ export function denialQuestion(gate, reason, keys) {
   const names = displayNames(keys);
   const what = keys.length === 1 ? '1 rule' : `${keys.length} rules`;
   const overrideAll = keys.length === 1 ? `Override ${names[0]}` : `Override all ${keys.length} rules`;
-  // Overriding single rules is left to a typed /actual-cli:override: a
+  // Overriding single rules is left to a typed /actual:override: a
   // "Choose rules" step here read as confusing.
   const options = [copy.revise, overrideAll];
   return {
@@ -198,7 +215,29 @@ export function readAnswer(q, answer) {
  * with the "why" answer from `readReason` after it when there is one.
  */
 export function overridePrompt(target, reason = '') {
-  return reason ? `${OVERRIDE_COMMAND} ${target} ${reason}` : `${OVERRIDE_COMMAND} ${target}`;
+  return reason ? `${CLI_OVERRIDE_COMMAND} ${target} ${reason}` : `${CLI_OVERRIDE_COMMAND} ${target}`;
+}
+
+/**
+ * The prompt check-override reads for an override the user typed: the same
+ * words after the bare command, so `/actual:override R-A-001 misread` reaches
+ * the CLI as `/override R-A-001 misread`.
+ */
+export function cliPrompt(text) {
+  return String(text ?? '').replace(OVERRIDE_PROMPT, CLI_OVERRIDE_COMMAND);
+}
+
+/**
+ * A check-override reply with each name the CLI prints for the command shown
+ * as the user types it, inside the CLI's own sentences only (NAMED_IN).
+ */
+export function showCommand(text) {
+  if (typeof text !== 'string') return text;
+  let out = text;
+  for (const name of CLI_NAMES) {
+    for (const span of NAMED_IN) out = out.split(span.replace('%', name)).join(span.replace('%', OVERRIDE_COMMAND));
+  }
+  return out;
 }
 
 /**
@@ -244,7 +283,7 @@ export function overrideOutcome(q, targets, answers) {
   targets.forEach((target, i) => {
     const keys = Array.isArray(answers[i]?.overridden) ? answers[i].overridden : [];
     if (keys.length) overridden.push(...keys);
-    else failures.push(answers[i]?.hookSpecificOutput?.additionalContext ?? `${target}: the actual CLI did not record it.`);
+    else failures.push(showCommand(answers[i]?.hookSpecificOutput?.additionalContext) ?? `${target}: the actual CLI did not record it.`);
   });
   const done = overridden.length ? `The user overrode ${overridden.join(', ')} in the override dialog.` : '';
   const covered = q.keys.every((k) => overridden.includes(k));
@@ -265,5 +304,5 @@ export function isTypedOverride(e) {
 
 /** The line the agent reads with a typed override: what the CLI said, or why nothing was recorded. */
 export function typedOverrideLine(answer) {
-  return answer?.hookSpecificOutput?.additionalContext ?? TOO_OLD;
+  return showCommand(answer?.hookSpecificOutput?.additionalContext) ?? TOO_OLD;
 }
