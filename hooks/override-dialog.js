@@ -235,7 +235,7 @@ export function showCommand(text) {
   if (typeof text !== 'string') return text;
   let out = text;
   for (const name of CLI_NAMES) {
-    for (const span of NAMED_IN) out = out.split(span.replace('%', name)).join(span.replace('%', OVERRIDE_COMMAND));
+    for (const span of NAMED_IN) out = out.split(span.replaceAll('%', name)).join(span.replaceAll('%', OVERRIDE_COMMAND));
   }
   return out;
 }
