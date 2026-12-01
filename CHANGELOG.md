@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-12-01
+
+### Fixed
+- After a compaction or `/clear` in Claude Code, rules are briefed again on the next read of a file they govern. They were dropped from the agent's context but still counted as shown, so they never came back. The per-session briefing cap now starts over at a compaction or clear too, so a session that reached it is briefed again. In Codex, where the CLI keeps the cap, that needs an Actual CLI newer than 0.19.0. Plugin version 3.1.1. See [Hooks](https://docs.actual.ai/plugin/hooks)
+
 ## [3.1.0] - 2026-12-01
 
 ### Added

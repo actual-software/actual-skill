@@ -156,7 +156,7 @@ fi
 for source in compact clear; do
   rm -f "${CX_CAPTURE}"*
   run_codex "$PF" "${WORK}/codex-sessionstart-${source}.json" "$CX_REPO" ACTUAL_TEST_CAPTURE="$CX_CAPTURE" >/dev/null
-  if [ -f "${CX_CAPTURE}.session-start.argv" ] \
+  if grep -qx -- --codex-session-start "${CX_CAPTURE}.session-start.argv" 2>/dev/null \
      && [ "$(argv_after --rules-dir "${CX_CAPTURE}.session-start.argv")" = "${CX_REPO}/.actual/rules" ] \
      && [ "$(argv_after --repo "${CX_CAPTURE}.session-start.argv")" = "$CX_REPO" ] \
      && grep -q "\"source\": \"${source}\"" "${CX_CAPTURE}.session-start"; then
@@ -166,12 +166,19 @@ for source in compact clear; do
   fi
 done
 
+# Claude Code resets the same way, with its own flag; the CLI ignores the
+# sources that keep the context.
 rm -f "${CX_CAPTURE}"*
-run_hook "$PF" "${RESOLVED}/sessionstart-startup.json" "$CX_REPO" ACTUAL_TEST_CAPTURE="$CX_CAPTURE" >/dev/null
-if [ ! -f "${CX_CAPTURE}.session-start.argv" ] && ! grep -q 'Plan-mode turn' "${WORK}/out"; then
-  pass "Claude Code SessionStart is unchanged: no session-start call, the ExitPlanMode wording"
+jq '.source = "compact"' "${RESOLVED}/sessionstart-startup.json" > "${WORK}/sessionstart-compact-cc.json"
+run_hook "$PF" "${WORK}/sessionstart-compact-cc.json" "$CX_REPO" ACTUAL_TEST_CAPTURE="$CX_CAPTURE" >/dev/null
+if grep -qx -- --claude-session-start "${CX_CAPTURE}.session-start.argv" 2>/dev/null \
+   && [ "$(argv_after --rules-dir "${CX_CAPTURE}.session-start.argv")" = "${CX_REPO}/.actual/rules" ] \
+   && [ "$(argv_after --repo "${CX_CAPTURE}.session-start.argv")" = "$CX_REPO" ] \
+   && grep -q '"source": *"compact"' "${CX_CAPTURE}.session-start" \
+   && ! grep -q 'Plan-mode turn' "${WORK}/out"; then
+  pass "Claude Code SessionStart compact: resets with --claude-session-start, the ExitPlanMode wording"
 else
-  fail "Claude Code SessionStart picked up Codex behaviour" "$(cat "${WORK}/out")"
+  fail "Claude Code SessionStart compact: --claude-session-start not called right" "$(cat "${CX_CAPTURE}.session-start.argv" 2>/dev/null) $(cat "${WORK}/out")"
 fi
 
 # A subproject Codex was started in: the session's cwd is the project signal,
