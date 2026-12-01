@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-01
+
 ### Changed
 
 - In a repository with rules, a missing `actual` CLI, one that cannot run, or one older than the plugin needs now blocks the session's prompts, plans, edits and turn ends with what to install or run, instead of an offer the agent could pass over. A CLI that refuses this plugin's version (actual 0.19.0 or later) is shown the same way. The message says to run `actual self-update`, or, on a CLI older than 0.12.0, which lacks it, the Homebrew and npm upgrade commands. Each of these messages also names `ACTUAL_PLAN_GATE=off`, which still turns it off. While actual is updating itself, you're told to try again in a minute instead. [Hooks](https://docs.actual.ai/plugin/hooks)
 - In Claude Code and Codex, with actual 0.19.0 or later, the CLI keeps itself and the plugin up to date: it checks as each new session starts, waiting at most 20 seconds, and a new plugin version loads in your next session. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn this off. [Install the plugin](https://docs.actual.ai/install-plugin)
 - In Codex you trust the plugin's hooks once; a plugin update asks again only when it changes the hooks themselves. The hooks now live in your own `~/.codex/hooks.json`, after any hooks of yours. Governance in Codex now needs actual 0.19.0 or later: run `actual self-update`, then `actual plugin update`, once after installing or updating to this version to turn the hooks on. Until then the hooks don't run. [Install the plugin](https://docs.actual.ai/install-plugin#codex-plugin)
+
+## [2.1.0] - 2026-12-01
+
+### Changed
+- When `docs/adr/` holds ADRs in another format, the plugin offers to convert them with `actual adr normalize` instead of offering `adr-bootstrap`, which drafted them again beside the originals. The `adr-bootstrap` skill now converts those files first, after a dry run and only on your yes, and drafts only decisions they don't already cover. The offer to convert needs Actual CLI newer than 0.18.0; with an older CLI, `adr-bootstrap` still converts first when it runs. See [ADRs in another format](https://docs.actual.ai/plugin/skills/adr-bootstrap#adrs-in-another-format)
+- When `docs/adr/` holds many files written elsewhere, such as hundreds a tool generated, `adr-bootstrap` offers a foundation set drafted from them as well as converting them all. The drafts name the files they came from, and once they're created it offers to move the originals out of `docs/adr/` with `git mv`, only on your yes. See [ADRs in another format](https://docs.actual.ai/plugin/skills/adr-bootstrap#adrs-in-another-format)
 
 ## [2.0.0] - 2026-12-01
 
