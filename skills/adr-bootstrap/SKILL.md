@@ -85,7 +85,7 @@ When it lists files written elsewhere (or `ls docs/adr/` shows files with no ADR
 
 Converting is right for a handful of files, each a decision someone wrote. When `discover` lists more than about twenty, look at a sample before offering anything: files that share one template, one commit or one generator's wording (hundreds of near-identical files a tool wrote) record few decisions many times over, and converting each one asks the person about every file and leaves hundreds of rule files that say much the same thing. Then offer two choices in the one question instead:
 
-- **Convert them all**, as above. Say how many files it is, that a prose file needs a model or an extraction each, and that the questions come file by file.
+- **Convert them all**, as above. Say how many files it is, that a prose file needs a model or an extraction each, and that its questions come grouped, so the same question for many files is asked once.
 - **Draft a foundation set from them.** Read them grouped by topic rather than one by one, fold each group into the decision it records, and draft at most ten ADRs to adr-draft's rules as the rest of this skill does, naming in each draft's References the files it came from. The originals stay as they are while the person picks. After the picks are created, offer, in one more question, to move the originals out of `docs/adr/` (to `docs/adr-archive/`, say, where no check, `discover` or refresh reads them) so they don't sit beside the new ADRs as unconverted decisions; move them only on a yes, with `git mv`, and leave them otherwise.
 
 After a no to both, leave the files as they are, as below.
@@ -144,14 +144,44 @@ Draft each in the shape and to the rules of adr-draft's "Draft the ADR" section,
 
 ## Let the person choose
 
-Show every draft in full, numbered in ranked order, each with a line naming what it rests on. Then ask in one interactive question call (`AskUserQuestion` in Claude Code):
+Most people take the set as proposed, so lead with that, and show each draft's full text only to someone who asks to review it. How you ask depends on how many drafts there are. The survey proposes at most ten, so its set takes the first way; the larger ways are for bigger sets, such as the questions converting many files with `normalize` raises, which the actual skill's `references/adr-discovery.md` asks this way.
 
-1. **Which drafts to create.** Real multi-select questions (`multiSelect: true`), one option per draft labelled with its title. Use as many questions as the drafts need, each with two to four options, split as evenly as you can (ten drafts as four, three and three). A single draft gets one question: create it or not. Never a lettered menu or a "reply with the numbers" prompt.
-2. **Their status, signed in only.** Accepted (recommended): the decision is settled as written and governs once it's saved. Draft: it's still open, and governs once someone publishes it. One answer covers every ADR created, and the person can set them one by one under Other.
+Before asking, summarize every draft in one line, numbered in ranked order: its title, how many MUST and SHOULD policies it has, and its scope (`whole repository`, or its globs), followed by what it rests on. For example: `3. Services reach the database through the repository layer: 2 MUST, 1 SHOULD; services/**. Rests on: imports in services/*/db.ts.`
+
+### Up to about 15 drafts
+
+Ask one interactive question (`AskUserQuestion` in Claude Code):
+
+- **Accept all N (recommended).** Create every draft as summarized.
+- **Review one by one.** Show each draft in full, in ranked order, and ask about it: Accept, Edit or Skip. For Edit, ask what to change, show the revised draft and ask again. Batch these up to four drafts per question call, one question per draft.
+- **Choose some.** Real multi-select questions (`multiSelect: true`), one option per draft labelled with its title, two to four options per question, split as evenly as you can (ten drafts as four, three and three).
+
+A single draft gets one question: create it, review it in full first, or not.
+
+### More than about 15 drafts
+
+Group the drafts by the area of code or the topic they govern (`services/**`, testing, the API layer), about ten groups at most, each named with its draft count. Ask one question first: Accept all N (recommended), decide group by group, or review them in a file (below). Group by group, ask per group, up to four groups per question call: Accept the group, Skip it, or Review it, which goes through that group's drafts as "Review one by one" does. So 100 drafts come to about ten answers.
+
+### Review in a file
+
+For 100 drafts or more, or whenever the person would rather choose in their editor, offer a review file instead of questions:
+
+1. Write each draft under `docs/adr/drafts/`, one file per draft named for its title, in adr-draft's shape. `refresh` and `normalize` leave that folder alone and write no rule file for it, so nothing governs yet; `discover` lists the files there as not normalized until you remove them.
+2. Write `docs/adr/drafts/REVIEW.md`: one table row per draft with a `keep` column set to `yes`, then its number, a link to its file, its policy counts and its scope, grouped under a heading per area. Say at its top that the person sets `keep` to `no` for a draft to skip, may edit any draft file, and tells you when they're done.
+3. When they say so, read `REVIEW.md` again and each kept draft file as it now reads, check each against adr-draft's rules, and create the kept drafts as "Create the picks" does, with the person's edits. Report any that fail a rule rather than creating it.
+4. Then delete `REVIEW.md` and every draft file you wrote, kept or skipped, so `docs/adr/drafts/` holds only what was there before; keep the skipped ones only if the person asks.
+
+Those files are yours to clean up; nothing else under `docs/adr/drafts/` is.
+
+### Status, signed in only
+
+Ask once, in the same call as the first question: Accepted (recommended), the decision is settled as written and governs once it's saved; or Draft, it's still open and governs once someone publishes it. One answer covers every ADR created, and the person can set them one by one under Other. For a large set they'd rather review in Actual AI than in the terminal, Accept all as drafts saves every one there, and they review and publish them on the web app's decisions page.
 
 Signed out there's no status to pick: the ADRs written to `docs/adr/` are accepted, and a person who wants drafts signs in first, as adr-draft describes.
 
-Only when no such tool exists, fall back to a literal checkbox list, one `- [ ]` per draft, ask for the status in the same message when signed in, and end your turn on it.
+### Without a question tool
+
+Only when no such tool exists, show the one-line summaries and ask in your reply whether to accept all, review one by one or choose some, with a literal checkbox list, one `- [ ]` per draft (or per group, past about 15), and the status in the same message when signed in. End your turn on it.
 
 Don't create anything until the person answers, or when they pick none.
 

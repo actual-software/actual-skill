@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-01
+
+### Changed
+- adr-bootstrap no longer has you read and tick every draft. It lists each in one line (title, MUST and SHOULD counts, scope) and asks once: Accept all (recommended), Review one by one (Accept, Edit or Skip, with the full text only there), or Choose some. Past about 15 drafts it groups them by area and asks per group, and for 100 or more, or whenever you'd rather choose in your editor, it writes a review file under `docs/adr/drafts/` with a `keep` column and creates what you keep. Converting many files with `normalize` asks a question shared by many files once, grouped the same way, instead of once per file. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap#your-picks)
+
 ## [2.1.3] - 2026-12-01
 
 ### Changed
