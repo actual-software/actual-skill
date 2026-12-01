@@ -490,6 +490,9 @@ fi
 payload=$(cat)
 if [ -n "${ACTUAL_TEST_CAPTURE:-}" ]; then
   printf '%s' "$payload" > "$ACTUAL_TEST_CAPTURE"
+  # The CLI reads ACTUAL_PROMPT_RANK itself, so the hooks must leave it in the
+  # environment they hand it.
+  printf '%s' "${ACTUAL_PROMPT_RANK-unset}" > "${ACTUAL_TEST_CAPTURE}.prompt-rank"
 fi
 
 # deny-override-bare: a deny as hook_deny_reason writes it for a session,

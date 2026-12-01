@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.2.0] - 2026-12-01
+## [3.0.0] - 2026-12-01
 
 ### Changed
 
@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plugin needs `actual` 0.19.0 or later. In a repository with rules, a missing `actual` CLI, one that cannot run, or one older than that now blocks the session's prompts, plans, edits and turn ends with what to install or run, instead of an offer the agent could pass over. A CLI that refuses this plugin's version (actual 0.19.0 or later) is shown the same way. The message names the Homebrew and npm upgrade commands. Each of these messages also names `ACTUAL_PLAN_GATE=off`, which still turns it off. While actual is updating itself, you're told to try again in a minute instead. [Hooks](https://docs.actual.ai/plugin/hooks)
 - In Claude Code and Codex, with actual 0.19.0 or later, the CLI keeps itself and the plugin up to date: it checks as each new session starts, waiting at most 20 seconds, and a new plugin version loads in your next session. Set `ACTUAL_NO_UPDATE_CHECK=1` to turn this off. [Install the plugin](https://docs.actual.ai/install-plugin)
 - In Codex you trust the plugin's hooks once; a plugin update asks again only when it changes the hooks themselves. The hooks now live in your own `~/.codex/hooks.json`, after any hooks of yours. Run `actual plugin update` once after installing or updating to this version to turn the hooks on. Until then the hooks don't run. [Install the plugin](https://docs.actual.ai/install-plugin#codex-plugin)
+
+## [2.2.0] - 2026-12-01
+
+### Added
+- Reads and writes outside the gates are briefed with your task in mind. With Actual CLI 0.19.0 or later, your first prompt of a session that says what the task is (20 characters or more) has your configured model score the rules it matches, in the background, so the prompt isn't held up; the plan and implementation checks add the scores their own rank gives against the plan and the diff, at no extra cost. When a file is governed by more decisions than a brief carries, the brief then names the ones the task is about first, and the ones scored unrelated last, where it used to order them by the file's path alone. It only reorders what the path search found: nothing is dropped or added. One model call per session, off the prompt's path, and the ranking keeps rule ids and scores only, never your prompt. Set `ACTUAL_PROMPT_RANK=off` to skip the call. Plugin version 2.2.0. See [Rule briefs](https://docs.actual.ai/guides/rule-briefs) and [Settings](https://docs.actual.ai/plugin/settings), updated in [docs#29](https://github.com/actual-software/docs/pull/29)
+
+## [2.1.3] - 2026-12-01
+
+### Changed
+- The plugin marketplace lists austin@actual.ai as its contact address
 
 ## [2.1.1] - 2026-12-01
 

@@ -20,7 +20,7 @@ run_codex() {
   local status
   [ -n "${KEEP_CACHE:-}" ] || rm -rf "${WORK}/cache"
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION \
+    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK \
         -u CLAUDE_PROJECT_DIR -u ACTUAL_RULES_BRIEF -u ACTUAL_RULES_BRIEF_MAX_SESSION_CHARS \
         PATH="${TESTS_DIR}/bin:${PATH}" \
         ACTUAL_HOOK_CACHE_DIR="${WORK}/cache" \
@@ -37,7 +37,7 @@ run_codex_no_cli() {
   local script="$1" payload="$2" workdir="$3"
   local status
   ( cd "$workdir" || exit 1
-    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u CLAUDE_PROJECT_DIR \
+    env -u ACTUAL_RULES_DIR -u ACTUAL_PLAN_GATE -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_PROMPT_RANK -u CLAUDE_PROJECT_DIR \
         PATH="${WORK}/empty-bin:/usr/bin:/bin" \
         ACTUAL_HOOK_HOST=codex \
         bash "$script" < "$payload" > "${WORK}/out" 2> "${WORK}/err" )
