@@ -1,0 +1,73 @@
+=== before run 1
+actual --version before: actual 0.18.0
+update --auto exit=0 in 802ms
+      2   NOT-on-path MISSING-install-advice
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 432ms:MISSING-install-advice:took=26ms 512ms:MISSING-install-advice:took=27ms 592ms:ok:took=156ms 
+actual --version after: actual 0.18.0
+=== before run 2
+actual --version before: actual 0.18.0
+update --auto exit=0 in 799ms
+      2   NOT-on-path MISSING-install-advice
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 458ms:MISSING-install-advice:took=30ms 541ms:MISSING-install-advice:took=29ms 623ms:ok:took=122ms 
+actual --version after: actual 0.18.0
+=== before run 3
+actual --version before: actual 0.18.0
+update --auto exit=0 in 810ms
+      2   NOT-on-path MISSING-install-advice
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 433ms:MISSING-install-advice:took=29ms 516ms:MISSING-install-advice:took=26ms 595ms:ok:took=162ms 
+actual --version after: actual 0.18.0
+=== before run 4
+actual --version before: actual 0.18.0
+update --auto exit=0 in 878ms
+      3   NOT-on-path MISSING-install-advice
+      3   on-path ok
+in-window samples (CLI not on PATH at hook start): 430ms:MISSING-install-advice:took=26ms 510ms:MISSING-install-advice:took=29ms 592ms:MISSING-install-advice:took=27ms 
+actual --version after: actual 0.18.0
+=== before run 5
+actual --version before: actual 0.18.0
+update --auto exit=0 in 822ms
+      2   NOT-on-path MISSING-install-advice
+      3   on-path ok
+in-window samples (CLI not on PATH at hook start): 425ms:MISSING-install-advice:took=32ms 511ms:MISSING-install-advice:took=27ms 
+actual --version after: actual 0.18.0
+=== after run 1
+actual --version before: actual 0.18.0
+update --auto exit=0 in 1620ms
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 437ms:ok:took=1129ms 
+actual --version after: actual 0.18.0
+=== after run 2
+actual --version before: actual 0.18.0
+update --auto exit=0 in 1630ms
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 435ms:ok:took=1141ms 
+actual --version after: actual 0.18.0
+=== after run 3
+actual --version before: actual 0.18.0
+update --auto exit=0 in 1687ms
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 475ms:ok:took=1158ms 
+actual --version after: actual 0.18.0
+=== after run 4
+actual --version before: actual 0.18.0
+update --auto exit=0 in 1666ms
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 474ms:ok:took=1138ms 
+actual --version after: actual 0.18.0
+=== after run 5
+actual --version before: actual 0.18.0
+update --auto exit=0 in 1614ms
+      1   NOT-on-path ok
+      2   on-path ok
+in-window samples (CLI not on PATH at hook start): 433ms:ok:took=1127ms 
+actual --version after: actual 0.18.0

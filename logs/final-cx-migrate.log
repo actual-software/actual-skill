@@ -1,0 +1,39 @@
+== M0 plugin 1.15.0 with bundled hooks, trusted
+    installed cache: 1.15.0 
+    copies:  current -> 
+    hooks.json: {"SessionStart":[["own"]],"Stop":[["own"]]}
+  [m0] review prompt: YES (10 hooks are new or changed)
+  [m0] CLI calls by plugin version:  15 v=-;
+  [m0] preflight update calls: 0; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [m0] codex plugin commands actual ran: codex plugin list --json|
+  [m0] hook errors on screen: 0
+== M1 publish 2.0.0 (this tree, no bundled hooks); a thread on the old hooks
+  [m1] review prompt: no
+  [m1] CLI calls by plugin version:  15 v=-;
+  [m1] preflight update calls: 0; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [m1] codex plugin commands actual ran: 
+  [m1] hook errors on screen: 0
+    installed cache: 1.15.0 
+    copies:  current -> 
+    hooks.json: {"SessionStart":[["own"]],"Stop":[["own"]]}
+  cache entry 1.15.0: real directory
+  old cache path now: .  ;..  ;1.15.0  ;
+== M2 next thread
+  [m2] review prompt: no
+  [m2] CLI calls by plugin version: 
+  [m2] preflight update calls: 0; session-start briefs: 0; impl-check: 0; own hook runs: 2
+  [m2] codex plugin commands actual ran: codex plugin marketplace list --json|codex plugin marketplace upgrade actual-cli-skills|codex plugin list --json|
+  [m2] plugin upgrade ran at 05:02:42; hook CLI calls after it: 0 []
+  [m2] hook errors on screen: 0
+    installed cache: 1.15.0 2.0.0 
+    copies: 2.0.0 current  current -> 2.0.0
+    hooks.json: {"PostToolUse":[["ours:rules-brief.sh"],["ours:gate-answer.sh"]],"PreToolUse":[["ours:rules-brief.sh"]],"SessionStart":[["own"],["ours:preflight.sh"]],"Stop":[["own"],["ours:plan-gate.sh","ours:impl-gate.sh","ours:session-summary.sh"]],"UserPromptSubmit":[["ours:turn-start.sh"]]}
+  cache entry 1.15.0: real directory, has .actual-bridge marker
+  cache entry 2.0.0: real directory
+== M3 the thread after
+  [m3] review prompt: YES (8 hooks are new or changed)
+  [m3] CLI calls by plugin version: 
+  [m3] preflight update calls: 0; session-start briefs: 0; impl-check: 0; own hook runs: 2
+  [m3] codex plugin commands actual ran: 
+  [m3] hook errors on screen: 0
+exit=0

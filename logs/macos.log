@@ -1,0 +1,66 @@
+build: 375c9badc998a22f367554b9e5f6ef4abfe9f4c3 actual 0.18.0 / tap build actual 0.19.0; macOS 27.2 arm64; Homebrew 7.0.18
+=== brew window, tree before, run 1
+brew install (published, from GitHub) exit=0: actual 0.18.0
+which actual: /opt/homebrew/bin/actual -> ../Cellar/actual/0.18.0/bin/actual; --version before: actual 0.18.0
+update --auto exit=0 in 5616ms
+   6   NOT-on-path MISSING-install-advice
+   1   on-path MISSING-install-advice
+  31   on-path ok
+in-window samples (CLI not on PATH at hook start): 4542ms:MISSING-install-advice:took=39ms 4645ms:MISSING-install-advice:took=38ms 4743ms:MISSING-install-advice:took=40ms 4846ms:MISSING-install-advice:took=36ms 4945ms:MISSING-install-advice:took=37ms 5049ms:MISSING-install-advice:took=35ms 
+after: brew list --versions actual = actual 0.18.0 0.19.0; which actual -> ../Cellar/actual/0.19.0/bin/actual; actual --version = actual 0.19.0
+a hook after the window: ok
+=== brew window, tree before, run 2
+brew install (published, from GitHub) exit=0: actual 0.18.0
+which actual: /opt/homebrew/bin/actual -> ../Cellar/actual/0.18.0/bin/actual; --version before: actual 0.18.0
+update --auto exit=0 in 5081ms
+   6   NOT-on-path MISSING-install-advice
+   1   on-path MISSING-install-advice
+  28   on-path ok
+in-window samples (CLI not on PATH at hook start): 3993ms:MISSING-install-advice:took=41ms 4095ms:MISSING-install-advice:took=38ms 4193ms:MISSING-install-advice:took=39ms 4299ms:MISSING-install-advice:took=35ms 4393ms:MISSING-install-advice:took=36ms 4505ms:MISSING-install-advice:took=37ms 
+after: brew list --versions actual = actual 0.18.0 0.19.0; which actual -> ../Cellar/actual/0.19.0/bin/actual; actual --version = actual 0.19.0
+a hook after the window: ok
+=== brew window, tree before, run 3
+brew install (published, from GitHub) exit=0: actual 0.18.0
+which actual: /opt/homebrew/bin/actual -> ../Cellar/actual/0.18.0/bin/actual; --version before: actual 0.18.0
+update --auto exit=0 in 5070ms
+   6   NOT-on-path MISSING-install-advice
+   1   on-path MISSING-install-advice
+  28   on-path ok
+in-window samples (CLI not on PATH at hook start): 4004ms:MISSING-install-advice:took=37ms 4103ms:MISSING-install-advice:took=38ms 4204ms:MISSING-install-advice:took=39ms 4304ms:MISSING-install-advice:took=36ms 4406ms:MISSING-install-advice:took=35ms 4517ms:MISSING-install-advice:took=37ms 
+after: brew list --versions actual = actual 0.18.0 0.19.0; which actual -> ../Cellar/actual/0.19.0/bin/actual; actual --version = actual 0.19.0
+a hook after the window: ok
+=== brew window, tree after, run 1
+brew install (published, from GitHub) exit=0: actual 0.18.0
+which actual: /opt/homebrew/bin/actual -> ../Cellar/actual/0.18.0/bin/actual; --version before: actual 0.18.0
+update --auto exit=0 in 5269ms
+  27   on-path ok
+in-window samples (CLI not on PATH at hook start): 
+after: brew list --versions actual = actual 0.18.0 0.19.0; which actual -> ../Cellar/actual/0.19.0/bin/actual; actual --version = actual 0.19.0
+a hook after the window: ok
+=== brew window, tree after, run 2
+brew install (published, from GitHub) exit=0: actual 0.18.0
+which actual: /opt/homebrew/bin/actual -> ../Cellar/actual/0.18.0/bin/actual; --version before: actual 0.18.0
+update --auto exit=0 in 5082ms
+   1   NOT-on-path ok
+  25   on-path ok
+in-window samples (CLI not on PATH at hook start): 3922ms:ok:took=1092ms 
+after: brew list --versions actual = actual 0.18.0 0.19.0; which actual -> ../Cellar/actual/0.19.0/bin/actual; actual --version = actual 0.19.0
+a hook after the window: ok
+=== brew window, tree after, run 3
+brew install (published, from GitHub) exit=0: actual 0.18.0
+which actual: /opt/homebrew/bin/actual -> ../Cellar/actual/0.18.0/bin/actual; --version before: actual 0.18.0
+update --auto exit=0 in 5058ms
+  26   on-path ok
+in-window samples (CLI not on PATH at hook start): 
+after: brew list --versions actual = actual 0.18.0 0.19.0; which actual -> ../Cellar/actual/0.19.0/bin/actual; actual --version = actual 0.19.0
+a hook after the window: ok
+== npm window, tree before (10 runs): hooks by result
+  10   NOT-on-path ok
+   1   on-path BROKEN-reinstall-advice
+  11   on-path ok
+  npm really ran in: 10 of 10 runs
+== npm window, tree after (10 runs): hooks by result
+  10   NOT-on-path ok
+  10   on-path ok
+  npm really ran in: 10 of 10 runs
+MACDONE

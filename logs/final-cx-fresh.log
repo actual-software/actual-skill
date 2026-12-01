@@ -1,0 +1,91 @@
+== C1 fresh install: codex plugin add (2.0.0), then actual plugin update
+    installed cache: 2.0.0 
+    copies:  current -> 
+    hooks.json: {"SessionStart":[["own"]],"Stop":[["own"]]}
+  actual plugin update exit=0 out=[The Actual plugin in Codex is up to date (2.0.0). ] err=[Upgraded marketplace `actual-cli-skills` to the latest configured revision. Installed marketplace root: /home/user/workspace/repo/.amp/in/orb-backup/e2e/codex/out/e2e-fresh/home/.codex/.tmp/marketplac]
+    installed cache: 2.0.0 
+    copies: 2.0.0 current  current -> 2.0.0
+    hooks.json: {"PostToolUse":[["ours:rules-brief.sh"],["ours:gate-answer.sh"]],"PreToolUse":[["ours:rules-brief.sh"]],"SessionStart":[["own"],["ours:preflight.sh"]],"Stop":[["own"],["ours:plan-gate.sh","ours:impl-gate.sh","ours:session-summary.sh"]],"UserPromptSubmit":[["ours:turn-start.sh"]]}
+  [t1] review prompt: YES (10 hooks are new or changed)
+  [t1] CLI calls by plugin version:  14 v=2.0.0;
+  [t1] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t1] codex plugin commands actual ran: codex plugin list --json|codex plugin marketplace list --json|codex plugin marketplace upgrade actual-cli-skills|codex plugin list --json|
+  [t1] plugin upgrade ran at 05:05:34; hook CLI calls after it: 13 [ 2 v=2.0.0 --version; 5 v=2.0.0 adr; 2 v=2.0.0 impl-check; 1 v=2.0.0 plan-check; 2 v=2.0.0 rules; 1 v=2.0.0 session;]
+  [t1] hook errors on screen: 0
+== C2 no change: next thread
+  [t2] review prompt: no
+  [t2] CLI calls by plugin version:  14 v=2.0.0;
+  [t2] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t2] codex plugin commands actual ran: 
+  [t2] hook errors on screen: 0
+  no-op update --auto --agent codex --budget 20 (x3): 59ms 58ms 58ms 
+  hooks.json mtime unchanged by no-op: 1796101514 (before t2 the same? see state)
+== C3 plugin release 2.0.1 (a day later)
+  [t-2.0.1-a] review prompt: no
+  [t-2.0.1-a] CLI calls by plugin version:  4 v=2.0.0; 10 v=2.0.1;
+  [t-2.0.1-a] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-2.0.1-a] codex plugin commands actual ran: codex plugin list --json|codex plugin marketplace list --json|codex plugin marketplace upgrade actual-cli-skills|codex plugin list --json|
+  [t-2.0.1-a] plugin upgrade ran at 05:06:27; hook CLI calls after it: 13 [ 1 v=2.0.0 --version; 1 v=2.0.0 adr; 1 v=2.0.0 rules; 1 v=2.0.1 --version; 4 v=2.0.1 adr; 2 v=2.0.1 impl-check; 1 v=2.0.1 plan-check; 1 v=2.0.1 rules; 1 v=2.0.1 session;]
+  [t-2.0.1-a] hook errors on screen: 0
+    installed cache: 2.0.0 2.0.1 
+    copies: 2.0.0 2.0.1 current  current -> 2.0.1
+    hooks.json: {"PostToolUse":[["ours:rules-brief.sh"],["ours:gate-answer.sh"]],"PreToolUse":[["ours:rules-brief.sh"]],"SessionStart":[["own"],["ours:preflight.sh"]],"Stop":[["own"],["ours:plan-gate.sh","ours:impl-gate.sh","ours:session-summary.sh"]],"UserPromptSubmit":[["ours:turn-start.sh"]]}
+  [t-2.0.1-b] review prompt: no
+  [t-2.0.1-b] CLI calls by plugin version:  14 v=2.0.1;
+  [t-2.0.1-b] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-2.0.1-b] codex plugin commands actual ran: 
+  [t-2.0.1-b] hook errors on screen: 0
+== C3 plugin release 2.0.2 (a day later)
+  [t-2.0.2-a] review prompt: no
+  [t-2.0.2-a] CLI calls by plugin version:  4 v=2.0.1; 10 v=2.0.2;
+  [t-2.0.2-a] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-2.0.2-a] codex plugin commands actual ran: codex plugin list --json|codex plugin marketplace list --json|codex plugin marketplace upgrade actual-cli-skills|codex plugin list --json|
+  [t-2.0.2-a] plugin upgrade ran at 05:07:17; hook CLI calls after it: 13 [ 1 v=2.0.1 --version; 1 v=2.0.1 adr; 1 v=2.0.1 rules; 1 v=2.0.2 --version; 4 v=2.0.2 adr; 2 v=2.0.2 impl-check; 1 v=2.0.2 plan-check; 1 v=2.0.2 rules; 1 v=2.0.2 session;]
+  [t-2.0.2-a] hook errors on screen: 0
+    installed cache: 2.0.1 2.0.2 
+    copies: 2.0.0 2.0.1 2.0.2 current  current -> 2.0.2
+    hooks.json: {"PostToolUse":[["ours:rules-brief.sh"],["ours:gate-answer.sh"]],"PreToolUse":[["ours:rules-brief.sh"]],"SessionStart":[["own"],["ours:preflight.sh"]],"Stop":[["own"],["ours:plan-gate.sh","ours:impl-gate.sh","ours:session-summary.sh"]],"UserPromptSubmit":[["ours:turn-start.sh"]]}
+  [t-2.0.2-b] review prompt: no
+  [t-2.0.2-b] CLI calls by plugin version:  14 v=2.0.2;
+  [t-2.0.2-b] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-2.0.2-b] codex plugin commands actual ran: 
+  [t-2.0.2-b] hook errors on screen: 0
+== C4 CLI behind (registry latest 0.19.0), npm takes 3 s
+  [t-cli] review prompt: no
+  [t-cli] CLI calls by plugin version:  14 v=2.0.2;
+  [t-cli] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-cli] codex plugin commands actual ran: 
+  [t-cli] hook errors on screen: 0
+    npm log: ; actual --version now: actual 0.18.0
+    registry override seen by hook calls:      14 reg=http://127.0.0.1:18783/tags;      1 reg=http://127.0.0.1:18784/tags;
+== C5 CLI behind, npm takes 60 s (over the budget): preflight timing
+  preflight returned in 20s, output: {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"Actual plan- and implementation-stage governance is active: 1 rule file(s) in /home/u
+  npm started: 1, update worker still running: yes
+  after it finished: actual --version = actual 0.19.0
+== C6 offline registry, no cache: preflight timing
+  first: 2s
+  second (failed attempt counts): 0s
+== C7 refusals
+  CI=1: actual update --auto doesn't run under CI.
+  ACTUAL_NO_UPDATE_CHECK=1: Automatic updates are off, because update checks are turned off.
+  read-only npm prefix, CLI behind:
+    actual 0.19.0 is out, but you can't write to /home/user/workspace/repo/.amp/in/orb-backup/e2e/codex/out/e2e-fresh/home/.npm-global/lib/node_modules/@actualai, where npm keeps it. Have npm install into a folder you own with npm config set prefix ~/.local, put ~/.local/bin first on your PATH, then reinstall: npm install -g @actualai/actual@latest   npm runs: 0
+== C8 uninstall
+  codex plugin remove exit=0
+  [t-removed-1] review prompt: no
+  [t-removed-1] CLI calls by plugin version:  14 v=2.0.2;
+  [t-removed-1] preflight update calls: 1; session-start briefs: 1; impl-check: 2; own hook runs: 2
+  [t-removed-1] codex plugin commands actual ran: 
+  [t-removed-1] hook errors on screen: 0
+    installed cache: 
+    copies: 2.0.0 2.0.1 2.0.2 current  current -> 2.0.2
+    hooks.json: {"SessionStart":[["own"]],"Stop":[["own"]]}
+  [t-removed-2] review prompt: no
+  [t-removed-2] CLI calls by plugin version: 
+  [t-removed-2] preflight update calls: 0; session-start briefs: 0; impl-check: 0; own hook runs: 2
+  [t-removed-2] codex plugin commands actual ran: 
+  [t-removed-2] hook errors on screen: 0
+    installed cache: 
+    copies: 2.0.0 2.0.1 2.0.2 current  current -> 2.0.2
+    hooks.json: {"SessionStart":[["own"]],"Stop":[["own"]]}
+exit=0

@@ -1,0 +1,46 @@
+
+  >_ OpenAI Codex (v0.172.0)
+     /home/user/workspace/repo/.amp/in/orb-backup/e2e/codex/out/cxtui/cli-unsupported.d/repo
+
+
+› Run: cat src/persistence/user_store.ts  then reply with exactly: done
+
+
+• Blocked by hook
+  └ actual 0.18.0 is no longer supported (minimum 0.19.0). Run "actual self-update", then try again.
+
+  Worked for 2s • 05:20
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Ask Codex to do anything
+
+  GPT-6.2-Sol default · /home/user/workspace/repo/.amp/in/orb-backup/e2e/codex/out/cxtui/cli-unsupported.d/repo
+  ← for agents · ? for shortcuts                                                                                                      ⚠ 3 warnings · f2 to view
