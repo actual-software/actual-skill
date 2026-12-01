@@ -201,6 +201,8 @@ subcommand="${1:-}"
 #   bootstrap      no decision governs: the adr-bootstrap recommendation
 #   normalize      no decision governs and a file isn't normalized: the
 #                  normalize recommendation
+#   big            700 files that aren't normalized: a report of about 230 KB,
+#                  as a repository of generated ADRs gives
 #   quoted         an unnormalized list whose message holds quotes, backticks
 #                  and newlines, escaped as JSON escapes them
 #   problems       message null, and two problems, as a slow API leaves
@@ -245,6 +247,25 @@ if [ "$subcommand" = "adr" ] && [ "${2:-}" = "refresh" ]; then
     normalize)
       report '' true "  \"recommendation\": \"normalize\",${nl}" \
         '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0001-use-kafka.md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes.\nNo decision under docs/adr/ governs yet, and 1 file there records decisions in another format. Convert it before drafting new ones: `actual adr normalize --all --dry-run` shows what it would write, and the same command without `--dry-run` writes it. The plugin'"'"'s `adr-bootstrap` skill can then draft ADRs for what it doesn'"'"'t cover."' '' ;;
+    big)
+      # Printed as it goes, not built up in a variable: appending to a string
+      # 700 times is quadratic, and on a slow runner took longer than the
+      # prompt hook's 2-second watchdog allows the refresh.
+      printf '{\n  "mode": "signed-out",\n  "written": [],\n  "rewritten": [],\n  "removed": [],\n  "kept": false,\n  "unnormalized": ['
+      n=0
+      while [ "$n" -lt 700 ]; do
+        [ "$n" -gt 0 ] && printf ','
+        printf '\n    {\n      "path": "docs/adr/%08x-1111-2222-3333-444455556666-a-generated-decision-title-number-%d.md",\n      "reasons": [\n        "It has no ADR header."\n      ]\n    }' "$n" "$n"
+        n=$((n + 1))
+      done
+      printf '\n  ],\n  "unnormalized_changed": true,\n  "message": "700 files under docs/adr/ aren'"'"'t normalized, so they get no rule file:'
+      n=0
+      while [ "$n" -lt 700 ]; do
+        printf '\\n  docs/adr/%08x-1111-2222-3333-444455556666-a-generated-decision-title-number-%d.md: It has no ADR header.' "$n" "$n"
+        n=$((n + 1))
+      done
+      printf '",\n  "problems": []\n}\n'
+      ;;
     quoted)
       report '' true '' \
         '"1 file under docs/adr/ isn'"'"'t normalized, so it gets no rule file:\n  docs/adr/0002 \"draft\".md: It has no ADR header.\nNormalize each one: a version 2 ADR header naming its id, and a body that passes `actual adr check`, as `actual adr create` writes."' '' ;;

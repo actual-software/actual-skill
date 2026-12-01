@@ -2787,6 +2787,37 @@ if [ "$(prompt_context | grep -c 'wrote 1 rule file')" = 1 ]; then
 else
   fail "repeated news was not said once" "$(prompt_context)"
 fi
+# A report claimed by a hook that died before reading it waits for the next
+# prompt again; one whose hook still runs is left to it.
+rm -rf "${WORK}/cache"
+KEEP_CACHE=1 run_hook "${HOOKS_DIR}/rules-brief.sh" "${RESOLVED}/posttooluse-read-governed.json" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=news >/dev/null
+claimed=$(find "${WORK}/cache" -name 'report.*' | head -n 1)
+sh -c 'exit 0' & dead=$!
+wait "$dead"
+if [ -n "$claimed" ]; then
+  mv "$claimed" "${claimed%/*}/.taken.${claimed##*.}.${dead}"
+  printf '{}' > "${claimed%/*}/.taken.live1.$$"
+fi
+KEEP_CACHE=1 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" >/dev/null
+if [ -n "$claimed" ] && prompt_context | grep -qF "wrote 1 rule file." \
+   && [ -z "$(find "${WORK}/cache" -name ".taken.*.${dead}")" ] \
+   && [ -e "${claimed%/*}/.taken.live1.$$" ]; then
+  pass "a report a dead hook claimed reaches the next prompt; a live hook's claim is left alone"
+else
+  fail "a dead hook's claimed report was not handed on, or a live claim was taken" "claimed=${claimed} ctx=$(prompt_context) left=$(find "${WORK}/cache" -name '.taken.*')"
+fi
+# A repository of hundreds of generated ADRs: a 230 KB report is read well
+# within the prompt hook's 10 s (it took 13 s and timed out before).
+rm -rf "${WORK}/cache"
+started=$(date +%s)
+st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=big)
+took=$(( $(date +%s) - started ))
+if [ "$st" = 0 ] && [ "$took" -le 5 ] \
+   && prompt_context | grep -qF "docs/adr/000002bb-1111-2222-3333-444455556666-a-generated-decision-title-number-699.md: It has no ADR header."; then
+  pass "a 700-file report reaches the agent whole, in ${took} s"
+else
+  fail "a 700-file report was slow or lost" "status=${st} took=${took}s ctx=$(prompt_context | tail -c 300)"
+fi
 rm -rf "${WORK}/cache"
 st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=bootstrap)
 ctx=$(prompt_context)
