@@ -679,6 +679,30 @@ adr_refresh_keep_news() {
 # Built in escaped form throughout: the messages come out of the CLI's JSON
 # still escaped (extract_json_string_field), so they go back into JSON as they
 # are, and only this function's own sentences pass through json_escape.
+# Whether a refresh report, signed out, lists files under docs/adr/ that aren't
+# normalized, and the list is news. The CLI recommends normalize only while no
+# decision governs; once one does, a file added in another format still gets
+# no rule file, so the hooks offer to convert it then too. Signed in, the files
+# go to Actual AI by other routes, so nothing is offered. The report is
+# serde_json's pretty print, where a key and its quotes can't appear inside a
+# string value (its quotes would be escaped), so plain matches are exact and
+# stay quick on a report of hundreds of files.
+adr_refresh_lists_new_unnormalized() {
+  case "$1" in
+    *'"mode": "signed-out"'*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *'"unnormalized_changed": true'*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *'"unnormalized": []'*) return 1 ;;
+    *'"unnormalized": ['*) return 0 ;;
+  esac
+  return 1
+}
+
 adr_refresh_news() {
   local LC_ALL=C with_problems="${1:-}" dir f g taken report msg body="" seen=$'\n' recommends="" problems="" item
   local -a kept=()
@@ -730,6 +754,7 @@ adr_refresh_news() {
     case "$(extract_json_string_field "$report" recommendation)" in
       adr-bootstrap) recommends=bootstrap ;;
       normalize) recommends=normalize ;;
+      *) [ -z "$recommends" ] && adr_refresh_lists_new_unnormalized "$report" && recommends=normalize ;;
     esac
   done
 

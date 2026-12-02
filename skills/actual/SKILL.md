@@ -81,7 +81,7 @@ release.
 | `actual adr restore <id>` | Restore an archived decision to the list it came from (needs `login`) | `--json` |
 | `actual adr accept <id>` | Accept a suggestion (needs `login`) | `--json` |
 | `actual adr reject <id>` | Reject a suggestion, saving the reason with it (needs `login`) | `--reason <text>` (required, up to 10,000 characters), `--json` |
-| `actual adr refresh` | Bring the rule files in `.actual/rules/` in step with the decisions, from `docs/adr/` signed out or Actual AI signed in; signed in, lists the files under `docs/adr/` that `create --all` would send; recommends the `adr-bootstrap` skill when no decision governs the repository, or `normalize` when files under `docs/adr/` aren't normalized yet, and always exits 0. This plugin's hooks run it before each of theirs | `--timeout-ms <ms>`, `--json`, `--root <path>` |
+| `actual adr refresh` | Bring the rule files in `.actual/rules/` in step with the decisions, from `docs/adr/` signed out or Actual AI signed in; signed in, lists the files under `docs/adr/` that `create --all` would send; recommends the `adr-bootstrap` skill when no decision governs the repository, or `normalize` when files under `docs/adr/` aren't normalized yet, and always exits 0. This plugin's hooks run it before each of theirs, and signed out they also offer `normalize` when new files under `docs/adr/` aren't normalized while other decisions already govern | `--timeout-ms <ms>`, `--json`, `--root <path>` |
 | `actual status` | Check the state of the files `adr-bot` writes | `--verbose` |
 | `actual auth` | Check the runner (coding-agent) auth status | (none) |
 | `actual config show` | Display current config | (none) |
