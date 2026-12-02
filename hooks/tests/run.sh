@@ -2068,6 +2068,10 @@ cp "${TESTS_DIR}/bin/actual" "$L/pnpm/global/v11/3f2a/node_modules/@actualai/act
 printf '#!/bin/sh\nexec node "$basedir/../global/v11/3f2a/node_modules/@actualai/actual/bin/actual.js" "$@"\n' > "$L/pnpm/bin/actual"
 chmod +x "$L/pnpm/bin/actual"
 mkdir -p "$L/cargo/bin"; cp "${TESTS_DIR}/bin/actual" "$L/cargo/bin/actual"
+# A release build downloaded by hand: a plain file that says so itself.
+mkdir -p "$L/download/bin"
+printf '#!/usr/bin/env bash\nACTUAL_TEST_UPGRADE_COMMAND="actual self-update" exec "%s" "$@"\n' "${TESTS_DIR}/bin/actual" > "$L/download/bin/actual"
+chmod +x "$L/download/bin/actual"
 advice_in() { ( PATH="$1:/usr/bin:/bin"; . "${HOOKS_DIR}/lib/bootstrap.sh"; printf '%s|%s' "$(upgrade_advice)" "$(reinstall_advice)" ); }
 min=$(sed -n 's/^MIN_CLI_VERSION=//p' "${HOOKS_DIR}/lib/bootstrap.sh")
 ADVICE_CASES="brew|$L/brew/bin|Upgrade it with \"brew update && brew upgrade actual-software/actual/actual\"|Reinstall it with \"brew reinstall actual-software/actual/actual\"
@@ -2075,6 +2079,7 @@ npm|$L/npm/bin|Upgrade it with \"npm install -g @actualai/actual@latest\"|Reinst
 bun|$L/bun/.bun/bin|Upgrade it with \"bun add -g @actualai/actual@latest\"|Reinstall it with \"bun add -g @actualai/actual\"
 bun, global directory in home|$L/bunhome/.bun/bin|Upgrade it with \"bun add -g @actualai/actual@latest\"|Reinstall it with \"bun add -g @actualai/actual\"
 pnpm|$L/pnpm/bin|Upgrade it with \"pnpm add -g '@actualai/actual@>=${min}'\"|Reinstall it with \"pnpm add -g @actualai/actual\"
+downloaded release build|$L/download/bin|Upgrade it with \"actual self-update\"|Reinstall it the way you installed it, with \"brew reinstall actual-software/actual/actual\" or \"npm install -g @actualai/actual\"
 anything else|$L/cargo/bin|Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\"|Reinstall it the way you installed it, with \"brew reinstall actual-software/actual/actual\" or \"npm install -g @actualai/actual\""
 while IFS='|' read -r name dir upgrade reinstall; do
   got=$(advice_in "$dir")

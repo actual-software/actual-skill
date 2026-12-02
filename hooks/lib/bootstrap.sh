@@ -912,7 +912,9 @@ install_advice() {
 }
 
 # How the actual on PATH was installed, from where its command leads: brew,
-# npm, bun or pnpm, or nothing (status 1) for anything else. Homebrew, npm and
+# npm, bun or pnpm; else download for a release build no package manager owns,
+# which `actual self-update` replaces, as the CLI itself reports it
+# (cli_reports_download); or nothing (status 1) for anything else. Homebrew, npm and
 # bun link bin/actual into the package (one readlink); bun's node_modules sits
 # beside its bun.lock (or bun.lockb) wherever its global directory is; pnpm's
 # bin holds a script that runs the package from its global directory. bun's
@@ -921,6 +923,27 @@ install_advice() {
 # its own binary's path. The plugin can't ask the CLI, which may not run or may
 # be older than 0.19.2, which calls bun and pnpm installs npm.
 cli_install_method() {
+  cli_install_method_from_path && return 0
+  have_actual && cli_reports_download && printf 'download'
+}
+
+# True when the actual on PATH says it is a release build no package manager
+# owns: from 0.19.0, `actual version --json` reports `channel` "other" with
+# `upgrade_command` "actual self-update" for one, and no command for a build
+# from source, which self-update refuses. An older CLI, or one that doesn't
+# answer in time, isn't one. Asked only for advice, so only when a hook blocks
+# or offers an upgrade. The JSON is matched as text, as is_deny_decision does.
+cli_reports_download() {
+  local out
+  out=$(run_actual version --json) || return 1
+  out=${out// /}
+  out=${out//$'\n'/}
+  [ "${out#*\"channel\":\"other\"}" != "$out" ] \
+    && [ "${out#*\"upgrade_command\":\"actualself-update\"}" != "$out" ]
+}
+
+# cli_install_method, from the PATH entry alone.
+cli_install_method_from_path() {
   local bin target modules
   bin=$(command -v actual 2>/dev/null) || return 1
   if [ -L "$bin" ]; then
@@ -956,21 +979,24 @@ cli_install_method() {
 # Homebrew's and npm's when that can't be told. A CLI before 0.19.2 can't
 # upgrade a bun or pnpm install itself, so name the tool's command. pnpm's asks
 # for at least MIN_CLI_VERSION: under pnpm 11's default minimum release age,
-# @latest can pick an older release than the one the plugin needs.
+# @latest can pick an older release than the one the plugin needs. A
+# downloaded release build upgrades itself with `actual self-update`.
 upgrade_advice() {
   case "$(cli_install_method)" in
     brew) printf '%s' 'Upgrade it with "brew update && brew upgrade actual-software/actual/actual"' ;;
     npm) printf '%s' 'Upgrade it with "npm install -g @actualai/actual@latest"' ;;
     bun) printf '%s' 'Upgrade it with "bun add -g @actualai/actual@latest"' ;;
     pnpm) printf 'Upgrade it with "pnpm add -g '\''@actualai/actual@>=%s'\''"' "$MIN_CLI_VERSION" ;;
+    download) printf '%s' 'Upgrade it with "actual self-update"' ;;
     *) printf '%s' 'Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"' ;;
   esac
 }
 
 # How to reinstall a CLI that is installed but does not run, as a sentence
-# without its full stop, by install method as upgrade_advice.
+# without its full stop, by install method as upgrade_advice, from the PATH
+# alone: a CLI that doesn't run can't say it was downloaded.
 reinstall_advice() {
-  case "$(cli_install_method)" in
+  case "$(cli_install_method_from_path)" in
     brew) printf '%s' 'Reinstall it with "brew reinstall actual-software/actual/actual"' ;;
     npm) printf '%s' 'Reinstall it with "npm install -g @actualai/actual"' ;;
     bun) printf '%s' 'Reinstall it with "bun add -g @actualai/actual"' ;;
