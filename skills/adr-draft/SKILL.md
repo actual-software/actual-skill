@@ -209,7 +209,7 @@ actual adr delete <id> --json
 
 Signed out, it removes the file and its rule file, and says so when git never tracked the file and can't bring it back. Signed in, it archives the decision, as Delete does in the web app; run `actual adr refresh` to remove its rule file now, leaving any `create --all` it names to the next section. Exit 3 means no ADR has that id, or signed in, that the decision's state doesn't allow it.
 
-A copy of the decision can also live under `.claude/rules/`, which Claude Code reads into every session: the file `actual adr discover --json` lists in the ADR's `legacy_files` (adr-bot's copy, named for its id), or a hand-written rule that states the same thing. `delete` doesn't touch that folder. When you show the ADR before deleting it, look there, name any copy, and ask in the same question whether to remove it too. Remove it only on a yes, with `git rm` when git tracks it. Do the same when the person asks you to remove or replace old ADR files by hand.
+A copy of the decision can also live under `.claude/rules/`, which Claude Code reads into every session: the file `actual adr discover --json` lists in the ADR's `legacy_files` (adr-bot's copy, named for its id), or a hand-written rule that states the same thing. `delete` doesn't touch that folder. When you show the ADR before deleting it, look there, name any copy, and ask in the same question whether to remove it too. Remove it only on a yes, with `git rm` when git tracks it, and say first when it has uncommitted edits, which removing it would lose, or when git doesn't track it, which leaves no way to bring it back. Do the same when the person asks you to remove or replace old ADR files by hand.
 
 ## Files in docs/adr/ that Actual AI doesn't have
 

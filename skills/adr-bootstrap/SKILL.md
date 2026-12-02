@@ -46,7 +46,7 @@ This skill drafts to adr-draft's rules and creates through its steps. Load the a
 
 ## Scope
 
-- **No argument, or the whole repository.** The default: the code, the files under `docs/adr/` and, once the person agrees, this checkout's coding-agent sessions.
+- **No argument, or the whole repository.** The default: the code, the files under `docs/adr/`, the rules under `.claude/rules/` and, once the person agrees, this checkout's coding-agent sessions.
 - **A number `N`, or "the last N commits".** Only what those commits changed:
 
   ```bash
@@ -64,7 +64,7 @@ The two narrower windows read no past sessions. Steps 1 and 2 cover the reposito
 ```bash
 actual whoami                    # exit 0: signed in; exit 2: not signed in
 actual adr list --json --limit 200
-ls docs/adr/ .actual/rules/ .claude/rules/ 2>/dev/null
+ls docs/adr/ .actual/rules/ 2>/dev/null
 ```
 
 Signed out, `list` reads the decision files under `docs/adr/` that carry an ADR header and leaves the rest out. Signed in, it reads this repository's decisions in Actual AI; page on with `--offset` and the `next_offset` it returns. Read every file under `docs/adr/`, headed or not, and open the related decisions with `actual adr show <id> --json`. Don't propose a decision that `list` shows.
@@ -72,13 +72,6 @@ Signed out, `list` reads the decision files under `docs/adr/` that carry an ADR 
 A file under `docs/adr/` with no ADR header, or one `actual adr discover` lists as written elsewhere, records a decision in another format, which no check reads yet, and so does an ADR in another tool's folder (step 1 lists them). Don't draft a new ADR for it: that leaves two copies of one decision. Convert it, as steps 1 and 2 describe, unless the person chooses a foundation set for many generated files there. A file under `docs/adr/drafts/` isn't converted (`normalize` leaves that folder alone), so count each as an intent and draft its decision to adr-draft's rules, naming the file it came from; whether to keep that file once the new ADR exists is the person's call.
 
 Signed in, a file under `docs/adr/`, outside `docs/adr/drafts/`, with an ADR header that `list` doesn't show is a decision Actual AI doesn't have yet, such as one a signed-out `create` wrote. Don't propose it again. Sending such files is `actual adr create --all`, which sends the person's `docs/adr/` files to Actual AI, so never run it on your own: the report asks about them.
-
-Files under `.claude/rules/` are decisions too: Claude Code reads them into every session, so the agent follows them whether or not an ADR says the same. Read each one. There are two kinds:
-
-- **adr-bot's copies.** `actual adr discover --json` lists the ADR that `actual adr-bot` wrote under `docs/adr/` as `legacy`, and names its `.claude/rules/` file in `legacy_files`. The next section offers to convert them.
-- **Rules someone wrote by hand**, which no ADR has. Each one that states an architectural or cross-cutting rule is an intent: draft its decision to adr-draft's rules, naming the file it came from, and propose nothing a converted or kept rule already decides. Leave out the ones about how the agent works (tone, commands to run, workflow), which aren't decisions about the code.
-
-Whenever this skill or adr-draft removes, moves or replaces a decision, name its `.claude/rules/` copy (the file `legacy_files` lists, or a hand-written rule the new ADR was drafted from) and, in the same question that asks about the original, offer to remove the copy too. Otherwise the agent keeps reading the old rule after the ADR has replaced it. Remove one only on a yes, with `git rm` when git tracks it.
 
 Keep the answer `actual whoami` gave: it decides where each pick is created.
 
@@ -89,8 +82,6 @@ Run this before anything else, in every scope:
 ```bash
 actual adr discover --json
 ```
-
-When it lists `legacy` files, adr-bot's ADRs, offer to convert them too, in the same question: `actual adr normalize --legacy` converts each in place. Say that their `.claude/rules/` copies (`legacy_files`) then repeat the converted ADRs, and offer to remove them in that question; also say that if the person still runs `actual adr-bot`, it writes them again on its next run. Without a yes, leave legacy files as they are.
 
 It sorts the files under `docs/adr/`, the only folder the CLI reads. Other ADR tools keep theirs elsewhere, so also look for ADRs in these folders:
 
@@ -134,7 +125,7 @@ On a no, move and convert nothing, skip step 2 and go to step 3. Don't draft ADR
 Converting is right for a handful of files, each a decision someone wrote. When step 1 finds more than about twenty, look at a sample before asking: files that share one template, one commit or one generator's wording (hundreds of near-identical files a tool wrote) record few decisions many times over, and converting each one leaves hundreds of rule files that say much the same thing. Then the one question offers a third answer:
 
 - **Convert them**, as above. Say how many files it is, and that step 2 asks a question many files share once, not file by file.
-- **Draft a foundation set from them.** Read them grouped by topic rather than one by one, fold each group into the decision it records, keep only the decisions the code bears out, and draft one ADR per decision to adr-draft's rules as step 3 does, naming in each draft's References the files it came from. This answer skips step 2 and step 3's question. The originals stay as they are while the person picks. After the picks are created, offer, in one more question, to move the originals out of `docs/adr/` (to `docs/adr-archive/`, say, where no check, `discover` or refresh reads them) so they don't sit beside the new ADRs as unconverted decisions, and to remove their `.claude/rules/` copies, naming them; move or remove them only on a yes, with `git mv` and `git rm`, and leave them otherwise.
+- **Draft a foundation set from them.** Read them grouped by topic rather than one by one, fold each group into the decision it records, keep only the decisions the code bears out, and draft one ADR per decision to adr-draft's rules as step 3 does, naming in each draft's References the files it came from. This answer skips step 2 and step 3's question. The originals stay as they are while the person picks. After the picks are created, offer, in one more question, to move the originals out of `docs/adr/` (to `docs/adr-archive/`, say, where no check, `discover` or refresh reads them) so they don't sit beside the new ADRs as unconverted decisions; move them only on a yes, with `git mv`, and leave them otherwise.
 - **Leave them as they are**, as after a no.
 
 ## Step 2: go through the rest with the person
@@ -148,6 +139,14 @@ Whatever steps 1 and 2 did, ask one question next: whether to survey the reposit
 The ADRs steps 1 and 2 converted, and the files the person chose to leave as they are, are the repository's existing decisions here: read each one (or, for many generated files, each group), and propose nothing they already decide. The foundation-set answer is the one exception: there the new ADRs are drafted from those files, to replace them.
 
 On a yes, the sections from here through "Create the picks" are step 3.
+
+## Read the rules in `.claude/rules/`
+
+Claude Code reads every file under `.claude/rules/` into each session in this repository, so a rule there is often a decision someone wrote down for the agent and never as an ADR. Those files aren't ADRs, and steps 1 and 2 leave them alone; here they're one more source for the survey, beside the code, its history and the sessions. Read every file there, subfolders included, in the whole-repository survey, and in the narrower windows only the ones those commits or this session changed.
+
+- Skip adr-bot's copies, the files `actual adr discover --json` names in a `legacy` entry's `legacy_files`. Each repeats an ADR `actual adr-bot` wrote under `docs/adr/`, which the repository already has.
+- Skip the rules about how the agent works (tone, commands to run, workflow), which aren't decisions about the code.
+- Each other rule that states an architectural or cross-cutting decision is an intent, sorted and weighed like any finding below. A draft that rests on one names its file in References.
 
 ## Read this checkout's sessions, once the person agrees
 
@@ -185,7 +184,7 @@ What you read from the sessions is in your context, which reaches your model pro
 
 Sort each finding into one of three kinds, and note where it shows: the files and commits, or for a session only that one exists.
 
-- **Intents.** Decisions people stated or wrote down: a decision file without an ADR header, a rule in a README, a contributing guide or a code comment, a choice settled in a session.
+- **Intents.** Decisions people stated or wrote down: a decision file without an ADR header, a rule in a README, a contributing guide, a code comment or `.claude/rules/`, a choice settled in a session.
 - **Observations.** What the code does consistently: one database client or HTTP layer, module boundaries nothing crosses, how errors, retries, logging or configuration are handled, test conventions. Search for where each shows (imports, module boundaries, config, tests, CI) and read those files.
 - **Signals.** Signs that a decision is being made or is changing: a dependency added or removed, a migration under way (two ways of doing one thing, one of them newer), a new lint rule or CI check, a TODO that names a direction, an ADR the code no longer follows.
 
@@ -244,9 +243,11 @@ Don't create anything until the person answers, or when they pick none.
 
 Hand the picked drafts to adr-draft in ranked order, as its "Drafts handed over by adr-bootstrap" section describes. It creates each with the content the person saw and, signed in, the status they chose, then checks and reports them. Where adr-draft needs the person's answer, such as for a likely duplicate, ask it and carry on.
 
+A rule under `.claude/rules/` that a created ADR was drafted from still reaches every Claude Code session, and it won't change when the ADR does. So once the picks are created, ask one more question: name each file whose rules an accepted ADR now carries, and offer to remove those rules (the whole file, or only those rules when it holds others too). A rule whose ADR was saved as a draft, or wasn't created, stays where it is, since nothing else enforces it yet; say which stay and why. Remove only on a yes, with `git rm` for a whole file git tracks. First say when a file has uncommitted edits, which removing it would lose, or when git doesn't track it, which leaves no way to bring it back.
+
 ## Report
 
-Start with what steps 1 and 2 did: the ADRs moved and converted, the decisions whose policies a model wrote, and the files still not converted, with why. Then add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. adr-draft can update or delete any of the new ADRs later.
+Start with what steps 1 and 2 did: the ADRs moved and converted, the decisions whose policies a model wrote, and the files still not converted, with why. Then add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. Name any `.claude/rules/` file or rule you removed, and the ones the person kept. adr-draft can update or delete any of the new ADRs later.
 
 Signed in, when the survey found files under `docs/adr/` that Actual AI doesn't have, name them and ask whether to send them to Actual AI with `actual adr create --all`. Run it only after a yes and report its result, both as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
 
