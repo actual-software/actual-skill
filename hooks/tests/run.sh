@@ -350,6 +350,8 @@ done <<<"$GATE_CONTROLS"
 while read -r host event script fixture; do
   NO_CLI=1 gate_run "$host" "$script" "$fixture" "$REPO_NO_RULES" >/dev/null
   a=$(gate_shape)
+  # Claude Code's prompt says once that the CLI is missing (checked below).
+  [ "$host $script" = "claude turn-start.sh" ] && [ "$a" = context ] && a=none
   NO_CLI=1 gate_run "$host" "$script" "$fixture" "$REPO_WITH_RULES" ACTUAL_PLAN_GATE=off >/dev/null
   b=$(gate_shape)
   if [ "$a" = none ] && [ "$b" = none ]; then
@@ -358,6 +360,33 @@ while read -r host event script fixture; do
     fail "no rules / ACTUAL_PLAN_GATE=off: ${host} ${event} (${script})" "no-rules=[$a] off=[$b]"
   fi
 done <<<"$GATE_HOOKS"
+
+# No rules and no CLI: Claude Code's first prompt of a session tells the agent
+# the CLI is missing and how to install it, once; a second prompt of the same
+# session, a new session's prompt and a prompt with the CLI back behave as
+# they should.
+nocli_prompt() {
+  local sid="$1" path="$2"
+  sed "s/test-session-turn-start/${sid}/" "${RESOLVED}/userpromptsubmit-turn.json" \
+    | ( cd "$REPO_NO_RULES" && env "${HOOK_ENV_UNSET[@]}" -u ACTUAL_HOOK_HOST PATH="$path" \
+          ACTUAL_HOOK_CACHE_DIR="${WORK}/nocli-cache" CLAUDE_PROJECT_DIR="$REPO_NO_RULES" \
+          ACTUAL_CONFIG_DIR="${WORK}/nocli-cfg" bash "${HOOKS_DIR}/turn-start.sh" ) 2>/dev/null
+}
+rm -rf "${WORK}/nocli-cache"
+first=$(nocli_prompt s1 "${WORK}/empty-bin:/usr/bin:/bin")
+again=$(nocli_prompt s1 "${WORK}/empty-bin:/usr/bin:/bin")
+other=$(nocli_prompt s2 "${WORK}/empty-bin:/usr/bin:/bin")
+withcli=$(nocli_prompt s3 "${TESTS_DIR}/bin:${PATH}")
+ctx=$(printf '%s' "$first" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null)
+if [ "$(printf '%s' "$first" | jq -r '.hookSpecificOutput.hookEventName' 2>/dev/null)" = UserPromptSubmit ] \
+   && printf '%s' "$ctx" | grep -qF "not on the PATH its hooks see" \
+   && printf '%s' "$ctx" | grep -qF "npm install -g @actualai/actual" \
+   && printf '%s' "$ctx" | grep -qF "part of that install" \
+   && [ -z "$again" ] && printf '%s' "$other" | grep -qF "not on the PATH its hooks see" && ! printf '%s' "$withcli" | grep -qF "not on the PATH its hooks see"; then
+  pass "no rules, no CLI: the first prompt of each Claude Code session says the CLI is missing, once"
+else
+  fail "no-CLI prompt notice wrong" "first=$first again=$again other=$other withcli=$withcli"
+fi
 
 # Every `actual` a hook runs carries the plugin's version, from the host's own
 # manifest.
