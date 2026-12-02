@@ -2975,6 +2975,7 @@ rm -rf "${WORK}/cache"
 st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=bootstrap)
 ctx=$(prompt_context)
 if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "No decision under docs/adr/ governs yet." \
+   && printf '%s' "$ctx" | grep -qF "converts any it finds in another ADR tool's folder" \
    && printf '%s' "$ctx" | grep -qF "start it only if they say yes" \
    && printf '%s' "$ctx" | grep -qF "don't offer it again this session"; then
   pass "a repository no decision governs: the adr-bootstrap recommendation, worded as one offer, even with no rules"
@@ -2985,12 +2986,14 @@ rm -rf "${WORK}/cache"
 st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_NO_RULES" ACTUAL_TEST_REFRESH=normalize)
 ctx=$(prompt_context)
 if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "records decisions in another format" \
-   && printf '%s' "$ctx" | grep -qF "convert them with actual adr normalize" \
-   && printf '%s' "$ctx" | grep -qF "Don't offer the adr-bootstrap skill for them" \
-   && ! printf '%s' "$ctx" | grep -qF "drafts a first set of ADRs"; then
-  pass "ADRs in another format and no decision governing: an offer to normalize them, not adr-bootstrap"
+   && printf '%s' "$ctx" | grep -qF "convert them with the adr-bootstrap skill" \
+   && printf '%s' "$ctx" | grep -qF "start it only if they say yes" \
+   && printf '%s' "$ctx" | grep -qF "never drafts these files again beside the originals" \
+   && ! printf '%s' "$ctx" | grep -qF "Don't offer the adr-bootstrap skill" \
+   && ! printf '%s' "$ctx" | grep -qF "converts any it finds in another ADR tool's folder"; then
+  pass "ADRs in another format and no decision governing: one offer of adr-bootstrap, which converts them before it drafts"
 else
-  fail "the normalize recommendation did not reach the agent as an offer to convert" "status=$st ctx=$ctx"
+  fail "the normalize recommendation did not reach the agent as an offer of adr-bootstrap's conversion" "status=$st ctx=$ctx"
 fi
 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=quoted >/dev/null
 if jq -e . < "${WORK}/out" >/dev/null 2>&1 \
