@@ -30,7 +30,7 @@ The checks (`plan-check`, `impl-check`, `rules`) read only `.actual/rules/`. An 
 
 1. **Discover.** Run `actual adr discover --json`, add `--no-cloud` to skip the Actual AI comparison, and summarize the counts and anything to act on.
 2. **Preview.** Run `actual adr normalize --all --dry-run --json` (or name files instead of `--all`). Each result has an `outcome` (`would-write`, `would-reindex`, `needs-input`, `skipped`, `unchanged`) and, for a conversion, a `diff`. Show the user what would change and get their go-ahead before you run it without `--dry-run`: it rewrites the docs in place.
-3. **Extract prose decisions yourself.** A doc whose decision is prose (no RFC-2119 keyword lines and no `## Policies` list) needs extraction. Rather than letting the CLI start a model of its own, read each such doc and write `extracted.json` outside the repository (your scratchpad or a temp directory, so it is never committed), keyed by the doc's path from the repository root:
+3. **Extract prose decisions yourself.** A doc whose decision is prose (no RFC-2119 keyword lines and no `## Policies` list) needs extraction. adr-bootstrap's step 1 is the one exception: on the user's yes it lets the CLI's model write those policies, so its step 2 brings here only the docs no model read. Rather than letting the CLI start a model of its own, read each such doc and write `extracted.json` outside the repository (your scratchpad or a temp directory, so it is never committed), keyed by the doc's path from the repository root:
 
    ```json
    {
