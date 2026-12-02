@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.1] - 2026-12-02
+
+### Fixed
+- When the actual CLI is older than the plugin needs, or installed but doesn't run, the message names the command for how you installed it: Homebrew, npm, bun (`bun add -g @actualai/actual@latest`) or pnpm (`pnpm add -g '@actualai/actual@>=0.19.1'`, so a minimum release age can't pick an older release). Before, it named Homebrew's and npm's commands, and npm's installs a second copy beside a bun or pnpm one. A release build you downloaded is told to run `actual self-update`, which replaces it with the signed release, as the CLI reports for itself from 0.19.0 (`actual version --json`). Anything it can't tell, such as a build from source, keeps naming both. Plugin version 3.5.1. See [Hooks](https://docs.actual.ai/plugin/hooks#when-the-plugin-blocks)
+
 ## [3.5.0] - 2026-12-02
 
 ### Changed

@@ -2045,6 +2045,50 @@ for f in "${HOOKS_DIR}/plan-gate.sh" "${HOOKS_DIR}/impl-gate.sh" "${HOOKS_DIR}/p
 done
 
 echo
+echo "=== upgrade advice by install method ==="
+# upgrade_advice and reinstall_advice name the command for how the actual on
+# PATH was installed, laid out as each tool lays it out (cli_install_method).
+L="${WORK}/layouts"; rm -rf "$L"
+lay() { # $1 dir to put the package in, $2 bin dir, $3 link target (relative)
+  mkdir -p "$1/node_modules/@actualai/actual/bin" "$2"
+  cp "${TESTS_DIR}/bin/actual" "$1/node_modules/@actualai/actual/bin/actual.js"
+  ln -s "$3" "$2/actual"
+}
+lay "$L/npm/lib" "$L/npm/bin" ../lib/node_modules/@actualai/actual/bin/actual.js
+lay "$L/bun/.bun/install/global" "$L/bun/.bun/bin" ../install/global/node_modules/@actualai/actual/bin/actual.js
+: > "$L/bun/.bun/install/global/bun.lock"
+# bun with its global directory set to the home directory, an older bun.lockb.
+lay "$L/bunhome" "$L/bunhome/.bun/bin" ../../node_modules/@actualai/actual/bin/actual.js
+: > "$L/bunhome/bun.lockb"
+mkdir -p "$L/brew/Cellar/actual/0.19.0/bin" "$L/brew/bin"
+cp "${TESTS_DIR}/bin/actual" "$L/brew/Cellar/actual/0.19.0/bin/actual"
+ln -s ../Cellar/actual/0.19.0/bin/actual "$L/brew/bin/actual"
+mkdir -p "$L/pnpm/global/v11/3f2a/node_modules/@actualai/actual/bin" "$L/pnpm/bin"
+cp "${TESTS_DIR}/bin/actual" "$L/pnpm/global/v11/3f2a/node_modules/@actualai/actual/bin/actual.js"
+printf '#!/bin/sh\nexec node "$basedir/../global/v11/3f2a/node_modules/@actualai/actual/bin/actual.js" "$@"\n' > "$L/pnpm/bin/actual"
+chmod +x "$L/pnpm/bin/actual"
+mkdir -p "$L/cargo/bin"; cp "${TESTS_DIR}/bin/actual" "$L/cargo/bin/actual"
+# A release build downloaded by hand: a plain file that says so itself.
+mkdir -p "$L/download/bin"
+printf '#!/usr/bin/env bash\nACTUAL_TEST_UPGRADE_COMMAND="actual self-update" exec "%s" "$@"\n' "${TESTS_DIR}/bin/actual" > "$L/download/bin/actual"
+chmod +x "$L/download/bin/actual"
+advice_in() { ( PATH="$1:/usr/bin:/bin"; . "${HOOKS_DIR}/lib/bootstrap.sh"; printf '%s|%s' "$(upgrade_advice)" "$(reinstall_advice)" ); }
+min=$(sed -n 's/^MIN_CLI_VERSION=//p' "${HOOKS_DIR}/lib/bootstrap.sh")
+ADVICE_CASES="brew|$L/brew/bin|Upgrade it with \"brew update && brew upgrade actual-software/actual/actual\"|Reinstall it with \"brew reinstall actual-software/actual/actual\"
+npm|$L/npm/bin|Upgrade it with \"npm install -g @actualai/actual@latest\"|Reinstall it with \"npm install -g @actualai/actual\"
+bun|$L/bun/.bun/bin|Upgrade it with \"bun add -g @actualai/actual@latest\"|Reinstall it with \"bun add -g @actualai/actual\"
+bun, global directory in home|$L/bunhome/.bun/bin|Upgrade it with \"bun add -g @actualai/actual@latest\"|Reinstall it with \"bun add -g @actualai/actual\"
+pnpm|$L/pnpm/bin|Upgrade it with \"pnpm add -g '@actualai/actual@>=${min}'\"|Reinstall it with \"pnpm add -g @actualai/actual\"
+downloaded release build|$L/download/bin|Upgrade it with \"actual self-update\"|Reinstall it the way you installed it, with \"brew reinstall actual-software/actual/actual\" or \"npm install -g @actualai/actual\"
+anything else|$L/cargo/bin|Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\"|Reinstall it the way you installed it, with \"brew reinstall actual-software/actual/actual\" or \"npm install -g @actualai/actual\""
+while IFS='|' read -r name dir upgrade reinstall; do
+  got=$(advice_in "$dir")
+  if [ "$got" = "${upgrade}|${reinstall}" ]; then pass "advice for ${name} names its command"; else fail "advice for ${name}" "got=$got"; fi
+done <<EOF2
+$ADVICE_CASES
+EOF2
+
+echo
 echo "=== per-binary version cache ==="
 # The installed version is cached per binary (installed_cli_version): a hit
 # spawns nothing, garbage or a binary newer than the entry is read again.

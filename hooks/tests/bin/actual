@@ -179,6 +179,17 @@ if [ "$mode" = "cannot-run" ]; then
 fi
 
 
+# `actual version --json` reports how this copy was installed, as 0.19.0 and
+# later do: channel ACTUAL_TEST_CHANNEL (default other) and upgrade_command
+# ACTUAL_TEST_UPGRADE_COMMAND (default none, as for a build from source).
+if [ "${1:-}" = "version" ] && [ "${2:-}" = "--json" ]; then
+  cmd=null
+  [ -n "${ACTUAL_TEST_UPGRADE_COMMAND:-}" ] && cmd="\"${ACTUAL_TEST_UPGRADE_COMMAND}\""
+  printf '{\n  "current_version": "%s",\n  "channel": "%s",\n  "upgrade_command": %s\n}\n' \
+    "${ACTUAL_TEST_VERSION:-99.0.0-test}" "${ACTUAL_TEST_CHANNEL:-other}" "$cmd"
+  exit 0
+fi
+
 if [ "${1:-}" = "--version" ]; then
   echo "actual ${ACTUAL_TEST_VERSION:-99.0.0-test}"
   if [ -n "${ACTUAL_TEST_HANG:-}" ]; then

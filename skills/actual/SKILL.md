@@ -716,8 +716,8 @@ blocks in its own event's way, with one message:
 Reads, the session line and `SessionEnd` stay silent. The messages:
 
 - Missing: `Actual can't find the actual CLI on this session's PATH. Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual", or add the folder that holds it to the PATH your agent starts with.`
-- On `PATH` but `actual --version` fails: `The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.`
-- Too old: `This Actual plugin needs actual <min> or newer (you have <installed>). Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest", then try again.` (Before 0.19.0, `actual self-update` only prints that command for a Homebrew or npm install.)
+- On `PATH` but `actual --version` fails: `The actual CLI is installed but does not run. <reinstall advice>, then try again.` The advice (`reinstall_advice`) names the command for how it was installed (`cli_install_method`: Homebrew, npm, bun or pnpm), or Homebrew's and npm's when that can't be told.
+- Too old: `This Actual plugin needs actual <min> or newer (you have <installed>). <upgrade advice>, then try again.` The advice (`upgrade_advice`) names one command the same way: `brew update && brew upgrade actual-software/actual/actual`, `npm install -g @actualai/actual@latest`, `bun add -g @actualai/actual@latest` or `pnpm add -g '@actualai/actual@>=<min>'`, or Homebrew's and npm's when it can't tell.
 - Missing while actual upgrades itself (`cli_upgrade_in_progress`: the CLI holds the flock on `<config dir>/self-update.lock` while npm or Homebrew runs, which may remove the binary for a moment): after one more look a second later, `The actual CLI is updating right now. Try again in a minute.`
 - Each of the first three ends with `To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.` (`OFF_SWITCH_ADVICE`).
 - From actual 0.19.0 the CLI makes the same call from its side: every hook call carries
