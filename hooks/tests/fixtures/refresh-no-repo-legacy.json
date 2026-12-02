@@ -1,0 +1,13 @@
+{
+  "mode": "signed-in",
+  "written": [],
+  "rewritten": [],
+  "removed": [],
+  "kept": false,
+  "unnormalized": [],
+  "unnormalized_changed": false,
+  "message": null,
+  "problems": [
+    "No connected repository to read decisions for: no repository in Actual AI matches this checkout's origin remote (github.com/acme/api), so the rule files were left as they are."
+  ]
+}

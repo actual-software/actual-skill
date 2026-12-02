@@ -182,9 +182,9 @@ Pass `--status accepted` only for an ADR the person chose to accept. Without it,
 
 Create one ADR per command, and read each result before the next:
 
-- **Exit 0.** `adr_id` is the decision's id in Actual AI and `status` how it was saved. The decision is saved to Actual AI; this command writes no local file. For an accepted decision, Actual AI opens a pull request that writes its rule files. A draft governs once someone publishes it (`actual adr publish <id>`, or in the web app).
+- **Exit 0.** `adr_id` is the decision's id in Actual AI and `status` how it was saved. The decision is saved to Actual AI; this command writes no local file. `actual adr refresh` writes an accepted decision's rule files, and in a repository connected to GitHub, Actual AI also opens a pull request that writes them. If the repository wasn't in Actual AI yet, `create` added it first and printed a line starting "Added", with how to undo it, on stderr (stdout stays the JSON): pass that on to the person. A draft governs once someone publishes it (`actual adr publish <id>`, or in the web app).
 - **Exit 1.** Nothing was saved: Actual AI refused the content and the error lists the reasons, or it looks like one the repository already has and the error names the match. Re-run with `--allow-duplicate` only when the person says to keep it after seeing that match.
-- **Exit 2.** The sign-in lapsed, there's no access to the organization, or no connected repository matches the checkout's `origin` remote. Hand the sign-in back to the person, or ask which connected repository to use and pass `--repo <name, owner/name or id>`.
+- **Exit 2.** The sign-in lapsed, there's no access to the organization, or the CLI couldn't tell which repository in Actual AI the checkout is (such as a first commit two repositories share). Hand the sign-in back to the person, or run `actual repo show` and ask which repository to use, then pass `--repo <name, owner/name or id>`. A repository that isn't in Actual AI yet is added by the CLI itself, so don't ask the person to connect anything. If the CLI says an admin removed the repository, tell the person that, and run `actual repo add` only if they say to add it back.
 - **Exit 3, saying the decision may have been saved.** Don't run `create` again: a second run can save a second copy. Run `actual adr list --json` and look for the title first.
 - **Any other exit 3.** Actual AI couldn't be reached or answered with an error, and the message says which. Tell the person, and offer to try again later.
 
@@ -198,7 +198,7 @@ actual adr update <id> \
 
 - **Exit 0.** The change is saved. Signed out, the output names the `file` and the `rule_files` it rewrote, so the checks read the change at once. Signed in, `decision` is the decision as saved; run `actual adr refresh` to bring an accepted decision's rule file in step now, and leave any `create --all` it names to "Files in docs/adr/ that Actual AI doesn't have" below. Editing the policy list can change policy ids, so read them again with `actual adr show <id>` before another edit.
 - **Exit 1.** A value didn't parse, or the content was refused, and the error lists the reasons. Fix the change and run it again.
-- **Exit 2.** As for `create`: the sign-in lapsed, there's no access, or no connected repository matches.
+- **Exit 2.** As for `create`: the sign-in lapsed, there's no access, or the CLI couldn't tell which repository in Actual AI the checkout is.
 - **Exit 3.** No ADR has that id, a policy id isn't the decision's, or the ADR can't take the change. Signed out, that's a file that isn't accepted, which needs `actual adr publish <id>` first (the person's call), or a file holding text or header fields outside the layout `create` writes, which `update` won't drop. For the second, with the person's yes, make the change in the file itself and check it as below; `actual adr refresh` then brings its rule file in step. Signed in, an archived decision can't change until it's restored.
 
 ## Delete the ADR
@@ -246,7 +246,7 @@ Signed in there's no file to check: Actual AI ran the save check as it saved the
 Tell the person what changed:
 
 - **Signed out.** The file in `docs/adr/` and its rule file in `.actual/rules/`, written, rewritten or removed, so the checks follow at once. Both are theirs to commit with the change.
-- **Signed in.** The decision's id and status in Actual AI. A create writes no local file: Actual AI's pull request writes an accepted decision's rule files. A rule file that `actual adr refresh` wrote into `.actual/rules/` is theirs to commit, or to delete before pulling the merge of Actual AI's sync pull request, which writes the same file. For a draft, say how to publish it.
+- **Signed in.** The decision's id and status in Actual AI. A create writes no local file: `actual adr refresh` writes an accepted decision's rule file into `.actual/rules/`, and it's theirs to commit. In a repository connected to GitHub, Actual AI's sync pull request writes the same file, so they can instead delete theirs before pulling that merge. If `create` added the repository to Actual AI, say so and how to undo it. For a draft, say how to publish it.
 
 ## Failure and completion
 

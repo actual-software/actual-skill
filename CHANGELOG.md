@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-02
+
+### Changed
+- Your decisions reach Actual AI and your teammates without GitHub. Signed in, in a repository with decisions, the actual CLI adds it to Actual AI by itself and shares the decisions in `docs/adr/` with your team; your agent tells you once, with how to undo it. When it can't, or `CI` is set, the checks keep following `docs/adr/` and your agent tells you to run `actual repo add`. If an admin removed the repository, your agent says so and adds it back only when you ask. Your agent no longer asks you to connect a repository, and can use `actual repo show` (which repository a checkout uses), `actual repo add` and `actual repo link`, which writes `.actual/repo.json` for you to commit. Actual AI's pull request that writes rule files comes only for a repository connected to GitHub. Needs actual 0.20.0 or later. See [Install the plugin](https://docs.actual.ai/install-plugin), [Hooks](https://docs.actual.ai/plugin/hooks) and [Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions)
+
 ## [3.5.5] - 2026-12-02
 
 ### Changed

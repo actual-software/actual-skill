@@ -1,0 +1,14 @@
+{
+  "mode": "signed-in",
+  "written": [],
+  "rewritten": [],
+  "removed": [],
+  "kept": false,
+  "unnormalized": [],
+  "unnormalized_changed": false,
+  "message": null,
+  "problems": [
+    "Actual AI didn't answer within 1000 ms, so the rule files were left as they are.",
+    "Your role in Acme can't add repositories. Ask an admin to run `actual repo add` here, or to give you a role that can edit decisions."
+  ]
+}
