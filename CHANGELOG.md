@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-02
+
+### Changed
+- adr-bootstrap's survey for the decisions your ADRs don't cover, its third step, also reads `.claude/rules/`, beside the code, its history and your coding-agent sessions. A rule there that states an architectural or cross-cutting decision no ADR covers becomes a draft that names the file it came from; adr-bot's copies of its own ADRs, and rules about how your agent works, are left out. Once the drafts you pick are created as accepted ADRs, it offers to remove the rules they now carry from `.claude/rules/`, so Claude Code doesn't keep loading a second copy that won't change with the ADR; a rule whose ADR is a draft stays. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap)
+- When adr-draft deletes an ADR, it names any copy of it under `.claude/rules/`, such as the one adr-bot wrote, which `actual adr delete` doesn't touch, and asks in the same question whether to remove that too. See [adr-draft](https://docs.actual.ai/plugin/skills/adr-draft)
+- When you ask the actual skill to convert adr-bot's ADRs with `actual adr normalize --legacy`, it offers, once each is converted as accepted, to remove its `.claude/rules/` copy, which would repeat it. See [The actual skill](https://docs.actual.ai/plugin/skills/actual)
+
 ## [3.4.0] - 2026-12-02
 
 ### Changed

@@ -46,7 +46,7 @@ This skill drafts to adr-draft's rules and creates through its steps. Load the a
 
 ## Scope
 
-- **No argument, or the whole repository.** The default: the code, the files under `docs/adr/` and, once the person agrees, this checkout's coding-agent sessions.
+- **No argument, or the whole repository.** The default: the code, the files under `docs/adr/`, the rules under `.claude/rules/` and, once the person agrees, this checkout's coding-agent sessions.
 - **A number `N`, or "the last N commits".** Only what those commits changed:
 
   ```bash
@@ -142,6 +142,14 @@ The ADRs steps 1 and 2 converted, and the files the person chose to leave as the
 
 On a yes, the sections from here through "Create the picks" are step 3.
 
+## Read the rules in `.claude/rules/`
+
+Claude Code reads every file under `.claude/rules/` into each session in this repository, so a rule there is often a decision someone wrote down for the agent and never as an ADR. Those files aren't ADRs, and steps 1 and 2 leave them alone; here they're one more source for the survey, beside the code, its history and the sessions. Read every file there, subfolders included, in the whole-repository survey, and in the narrower windows only the ones those commits or this session changed.
+
+- Skip adr-bot's copies, the files `actual adr discover --json` names in a `legacy` entry's `legacy_files`. Each repeats an ADR `actual adr-bot` wrote under `docs/adr/`, which the repository already has.
+- Skip the rules about how the agent works (tone, commands to run, workflow), which aren't decisions about the code.
+- Each other rule that states an architectural or cross-cutting decision is an intent, sorted and weighed like any finding below. A draft that rests on one names its file in References.
+
 ## Read this checkout's sessions, once the person agrees
 
 Past coding-agent sessions in this checkout often hold decisions the code doesn't show yet: a rule the person stated, a correction they made more than once, a trade-off they settled. So in the whole-repository survey, ask whether you may read them before you draft anything, saying what you'll read and that reading them puts their text in your context, which reaches your model provider, though no ADR will quote them. Ask in an interactive question where you have the tool (`AskUserQuestion` in Claude Code), and otherwise in your reply, ending your turn on it. Read none until they agree, and survey without them when they decline. The narrower windows skip this step.
@@ -178,7 +186,7 @@ What you read from the sessions is in your context, which reaches your model pro
 
 Sort each finding into one of three kinds, and note where it shows: the files and commits, or for a session only that one exists.
 
-- **Intents.** Decisions people stated or wrote down: a decision file without an ADR header, a rule in a README, a contributing guide or a code comment, a choice settled in a session.
+- **Intents.** Decisions people stated or wrote down: a decision file without an ADR header, a rule in a README, a contributing guide, a code comment or `.claude/rules/`, a choice settled in a session.
 - **Observations.** What the code does consistently: one database client or HTTP layer, module boundaries nothing crosses, how errors, retries, logging or configuration are handled, test conventions. Search for where each shows (imports, module boundaries, config, tests, CI) and read those files.
 - **Signals.** Signs that a decision is being made or is changing: a dependency added or removed, a migration under way (two ways of doing one thing, one of them newer), a new lint rule or CI check, a TODO that names a direction, an ADR the code no longer follows.
 
@@ -238,9 +246,11 @@ Don't create anything until the person answers, or when they pick none.
 
 Hand the picked drafts to adr-draft in ranked order, as its "Drafts handed over by adr-bootstrap" section describes. It creates each with the content the person saw and, signed in, the status they chose, then checks and reports them. Where adr-draft needs the person's answer, such as for a likely duplicate, ask it and carry on.
 
+A rule under `.claude/rules/` that a created ADR was drafted from still reaches every Claude Code session, and it won't change when the ADR does. So once the picks are created, ask one more question: name each file whose rules an accepted ADR now carries, and offer to remove those rules (the whole file, or only those rules when it holds others too). A rule whose ADR was saved as a draft, or wasn't created, stays where it is, since nothing else enforces it yet; say which stay and why. Remove only on a yes, with `git rm` for a whole file git tracks. First say when a file has uncommitted edits, which removing it would lose, or when git doesn't track it, which leaves no way to bring it back.
+
 ## Report
 
-Start with what steps 1 and 2 did: the ADRs moved and converted, the decisions whose policies a model wrote, and the files still not converted, with why. Then add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. adr-draft can update or delete any of the new ADRs later.
+Start with what steps 1 and 2 did: the ADRs moved and converted, the decisions whose policies a model wrote, and the files still not converted, with why. Then add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. Name any `.claude/rules/` file or rule you removed, and the ones the person kept. adr-draft can update or delete any of the new ADRs later.
 
 Signed in, when the survey found files under `docs/adr/` that Actual AI doesn't have, name them and ask whether to send them to Actual AI with `actual adr create --all`. Run it only after a yes and report its result, both as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
 

@@ -22,7 +22,7 @@ The checks (`plan-check`, `impl-check`, `rules`) read only `.actual/rules/`. An 
 | `broken` | Had a decision header but no longer reads as a decision | `normalize` converts it again, keeping its id |
 | `unmanaged` | An ADR in another format | `normalize` converts it |
 | `possible-duplicate` | Looks like a decision the repository already has (`duplicate_of`) | Ask the user before converting |
-| `legacy` | Written by `actual adr-bot` (with a `.claude/rules/` file beside it) | Leave it by default. adr-bot writes it again on its next run, and Actual AI's sync replaces it. Convert it only if the user asks (`--legacy`) |
+| `legacy` | Written by `actual adr-bot` (with a `.claude/rules/` file beside it) | Leave it by default. adr-bot writes it again on its next run, and Actual AI's sync replaces it. Convert it only if the user asks (`--legacy`). Once it's converted as accepted, with its rule file, offer to remove the `.claude/rules/` copy `legacy_files` names, which then repeats it |
 | `orphan-rule` | A rule file whose decision has no doc | Report it |
 | `ignored` | An index, a template, or marked `<!-- actual:ignore -->` | Nothing |
 
