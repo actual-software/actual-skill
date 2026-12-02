@@ -81,6 +81,17 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/session-end.sh",
+            "timeout": 1
+          }
+        ]
+      }
     ]
   }
 }
