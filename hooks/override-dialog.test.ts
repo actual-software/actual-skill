@@ -183,23 +183,30 @@ const QUESTION =
   'Your changes break an architecture decision: "API calls go through the shared http client".\n' +
   '  \u2717 MUST NOT: call fetch directly. (R-961C2B52-001)  src/api/orders.ts:42\nWhat should happen?'
 
-test("the CLI's question is the dialog's, and the block is a transcript row", async ($, on) => {
-  const key = 'api-client::R-961C2B52-001'
-  const w = world(on, {
-    stopBlock: () => denyText(['R-961C2B52-001'], 'A revised change is re-checked automatically.'),
-    blocking: [key],
-    listing: { rules: [rule(key)], question: QUESTION },
-    answers: [null],
+for (const url of [
+  'https://app.actual.ai/decisions/3d02c182-4125-54af-9866-014455563b49?tab=active&decision=abcdef1',
+  'docs/adr/0042-shared-client.md',
+]) {
+  test(`the dialog preserves the CLI's explanation and ADR link: ${url}`, async ($, on) => {
+    const key = 'api-client::R-961C2B52-001'
+    const reason = 'Direct fetch bypasses the shared client and its retries.'
+    const question = QUESTION.replace('What should happen?', `    Why: ${reason}\n${url}\nWhat should happen?`)
+    const w = world(on, {
+      stopBlock: () => denyText(['R-961C2B52-001'], 'A revised change is re-checked automatically.'),
+      blocking: [key],
+      listing: { rules: [rule(key, { url, reason })], question },
+      answers: [null],
+    })
+    await $.classic.Stop({ stop_hook_active: false } as any)
+    expect(w.asked[0].question).toBe(question)
+    expect(w.asked[0].header).toBe('ADR conflict')
+    expect(labels(w.asked[0])).toEqual([
+      'Fix it: Claude changes the code to follow your ADRs (Recommended)',
+      'Keep my changes: record an exception for this session',
+    ])
+    expect(w.logs).toEqual(['\u258c BLOCKED      "API calls go through the shared http client" \u00b7 src/api/orders.ts:42'])
   })
-  await $.classic.Stop({ stop_hook_active: false } as any)
-  expect(w.asked[0].question).toBe(QUESTION)
-  expect(w.asked[0].header).toBe('ADR conflict')
-  expect(labels(w.asked[0])).toEqual([
-    'Fix it: Claude changes the code to follow your ADRs (Recommended)',
-    'Keep my changes: record an exception for this session',
-  ])
-  expect(w.logs).toEqual(['\u258c BLOCKED      "API calls go through the shared http client" \u00b7 src/api/orders.ts:42'])
-})
+}
 
 for (const [label, listing] of [
   ['an escape', { question: `${QUESTION}\u001b[2J` }],
