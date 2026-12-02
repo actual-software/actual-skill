@@ -7,10 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.5.1] - 2026-12-02
+## [3.5.3] - 2026-12-02
 
 ### Fixed
-- Signed in, in a checkout with no connected repository, `adr-draft` and `adr-bootstrap` find that out before drafting and create in `docs/adr/` as they do signed out, instead of failing every create on the missing repository. A remote that matches several connected repositories gets a question about which one to use. An exit 3 from that check, meaning Actual AI couldn't be reached, is reported as an error and never taken for a missing repository. Needs Actual CLI 0.19.0, which writes the files there; an older CLI asks for `--repo`. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap) and [adr-draft](https://docs.actual.ai/plugin/skills/adr-draft)
+- Signed in, in a checkout with no connected repository, `adr-draft` and `adr-bootstrap` find that out before drafting and create in `docs/adr/` as they do signed out, instead of failing every create on the missing repository. A remote that matches several connected repositories gets a question about which one to use. An exit 3 from that check, meaning Actual AI couldn't be reached, is reported as an error and never taken for a missing repository. Needs Actual CLI 0.19.2, which writes the files there. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap) and [adr-draft](https://docs.actual.ai/plugin/skills/adr-draft)
 
 ## [3.5.0] - 2026-12-02
 
