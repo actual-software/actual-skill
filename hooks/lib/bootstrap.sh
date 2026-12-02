@@ -875,7 +875,7 @@ cli_block_message() {
     return 0
   fi
   if [ "$status" -eq 2 ]; then
-    printf '%s %s' 'The actual CLI is installed but does not run. Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual", then try again.' "$OFF_SWITCH_ADVICE"
+    printf 'The actual CLI is installed but does not run. %s, then try again. %s' "$(reinstall_advice)" "$OFF_SWITCH_ADVICE"
     return 0
   fi
   [ "$status" -eq 0 ] || return 1
@@ -911,11 +911,72 @@ install_advice() {
   printf '%s' 'Install it with "brew install actual-software/actual/actual" or "npm install -g @actualai/actual"'
 }
 
+# How the actual on PATH was installed, from where its command leads: brew,
+# npm, bun or pnpm, or nothing (status 1) for anything else. Homebrew, npm and
+# bun link bin/actual into the package (one readlink); bun's node_modules sits
+# beside its bun.lock (or bun.lockb) wherever its global directory is; pnpm's
+# bin holds a script that runs the package from its global directory. bun's
+# rule is the one actual-cli's Channel::of_executable (src/update_check.rs)
+# uses; Homebrew and pnpm are read from the PATH entry here, where the CLI reads
+# its own binary's path. The plugin can't ask the CLI, which may not run or may
+# be older than 0.19.2, which calls bun and pnpm installs npm.
+cli_install_method() {
+  local bin target modules
+  bin=$(command -v actual 2>/dev/null) || return 1
+  if [ -L "$bin" ]; then
+    target=$(readlink "$bin") || return 1
+    case "$target" in
+      /*) ;;
+      *) target="${bin%/*}/${target}" ;;
+    esac
+    case "$target" in
+      */Cellar/actual/*) printf 'brew'; return 0 ;;
+      */node_modules/@actualai/actual/*)
+        # The outermost node_modules, and the folder that holds it.
+        modules=${target%%/node_modules/*}
+        if [ -e "${modules}/bun.lock" ] || [ -e "${modules}/bun.lockb" ]; then
+          printf 'bun'
+        else
+          printf 'npm'
+        fi
+        return 0
+        ;;
+    esac
+    return 1
+  fi
+  if [ -f "$bin" ] && grep -q '/global/.*/node_modules/@actualai/actual/' "$bin" 2>/dev/null; then
+    printf 'pnpm'
+    return 0
+  fi
+  return 1
+}
+
 # How to upgrade a CLI older than MIN_CLI_VERSION, as a sentence without its
-# full stop. Before 0.19.0, `actual self-update` on a Homebrew or npm install
-# only prints that tool's command, so name the commands themselves.
+# full stop: the command for how it was installed (cli_install_method), or
+# Homebrew's and npm's when that can't be told. A CLI before 0.19.2 can't
+# upgrade a bun or pnpm install itself, so name the tool's command. pnpm's asks
+# for at least MIN_CLI_VERSION: under pnpm 11's default minimum release age,
+# @latest can pick an older release than the one the plugin needs.
 upgrade_advice() {
-  printf '%s' 'Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"'
+  case "$(cli_install_method)" in
+    brew) printf '%s' 'Upgrade it with "brew update && brew upgrade actual-software/actual/actual"' ;;
+    npm) printf '%s' 'Upgrade it with "npm install -g @actualai/actual@latest"' ;;
+    bun) printf '%s' 'Upgrade it with "bun add -g @actualai/actual@latest"' ;;
+    pnpm) printf 'Upgrade it with "pnpm add -g '\''@actualai/actual@>=%s'\''"' "$MIN_CLI_VERSION" ;;
+    *) printf '%s' 'Upgrade it the way you installed it, with "brew update && brew upgrade actual-software/actual/actual" or "npm install -g @actualai/actual@latest"' ;;
+  esac
+}
+
+# How to reinstall a CLI that is installed but does not run, as a sentence
+# without its full stop, by install method as upgrade_advice.
+reinstall_advice() {
+  case "$(cli_install_method)" in
+    brew) printf '%s' 'Reinstall it with "brew reinstall actual-software/actual/actual"' ;;
+    npm) printf '%s' 'Reinstall it with "npm install -g @actualai/actual"' ;;
+    bun) printf '%s' 'Reinstall it with "bun add -g @actualai/actual"' ;;
+    pnpm) printf '%s' 'Reinstall it with "pnpm add -g @actualai/actual"' ;;
+    *) printf '%s' 'Reinstall it the way you installed it, with "brew reinstall actual-software/actual/actual" or "npm install -g @actualai/actual"' ;;
+  esac
 }
 
 # For a repository whose docs/adr/ holds decision files while .actual/rules/
