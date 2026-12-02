@@ -308,8 +308,8 @@ function withContext(result, text) {
 // thousands of tool calls and this is a convenience, not a log.
 const MAX_OUTCOMES = 200;
 // A quiet read's own outcome name, when every file was quiet for one reason.
-// `already-briefed` is left out on purpose: that is the `deduped` row, whose
-// line can also speak for a mixed call.
+// `already-briefed` is left out on purpose: that is the `deduped` row, which
+// also covers a mixed call.
 const QUIET_OUTCOMES = {
   ungoverned: 'ungoverned',
   'nothing-to-show': 'no-text',
@@ -439,24 +439,10 @@ function reportLine(record) {
           : counted(s.shown ?? 0, 'rule');
       return row('BRIEFED', `${counted(n, 'ADR')} \u00b7 ${rules}`, files);
     }
-    case 'deduped': {
-      // Only the files this row can speak for. `unknown` is a CLI too old to
-      // name a reason, which keeps both meanings rather than picking one.
-      const by = (want) =>
-        (record.files ?? []).filter((f) => ((record.reasons ?? {})[f] ?? 'unknown') === want);
-      const known = by('already-briefed');
-      const unsure = by('unknown');
-      const other = (record.files ?? []).filter((f) => isUnrecognised((record.reasons ?? {})[f] ?? 'unknown'));
-      const groups = [];
-      if (known.length) groups.push(`briefed earlier  ${names(known)}`);
-      if (unsure.length) groups.push(`briefed earlier, or ungoverned  ${names(unsure)}`);
-      if (other.length) {
-        const tokens = [...new Set(other.map((f) => record.reasons[f]))].join(', ');
-        groups.push(`no brief (${tokens})  ${names(other)}`);
-      }
-      if (groups.length === 0) return null;
-      return row('NO CHANGE', groups.join('  \u00b7  '));
-    }
+    case 'deduped':
+      // Nothing new arrived, so the transcript stays quiet; the pane lists
+      // each such call with its reason.
+      return null;
     case 'ungoverned':
     case 'no-text':
     case 'outside-root':
@@ -1177,15 +1163,14 @@ async function deliverBrief($, e, result, paths, ctx) {
     recordOutcome(sessionId, e.tool_use_id, { outcome: 'cli-error', files: paths, detail: cliError });
   } else {
     // Resolved a governed file and the CLI said nothing: every applicable
-    // decision has already been briefed this session. The single most
-    // useful thing to be able to see, because it is the one case where
-    // silence is correct.
+    // decision has already been briefed this session. Nothing new arrived, so
+    // the transcript stays quiet and the pane lists it.
     // One outcome name, two very different facts, which is why the CLI now
     // says which. A read whose files are all ungoverned is the common case
     // and reports nothing: in a repo of any size most files are not governed,
     // and a line on every one of them would bury the reads that matter.
     // When every file was quiet for the same reason, the row says which. A
-    // mixed call stays `deduped`, whose line names each group.
+    // mixed call stays `deduped`, which the pane lists with each file's reason.
     const kinds = new Set(paths.map((f) => reasons.get(f) ?? 'unknown'));
     const only = kinds.size === 1 ? [...kinds][0] : null;
     recordOutcome(sessionId, e.tool_use_id, {
@@ -1221,14 +1206,7 @@ async function deliverBrief($, e, result, paths, ctx) {
   // deliberate line per brief is the report itself.
   // $.ui.log already prefixes the plugin's name, so the line carried its own
   // prefix twice: `actual: actual: briefed 2 ADRs...`.
-  //
-  // An Edit or Write reports only what it delivered or what failed. Nearly
-  // every edit is of a file already read, so its `NO CHANGE` row would be the
-  // same line under every edit of a session; the pane still lists each one.
-  const record = outcomesFor(sessionId).get(e.tool_use_id);
-  const quietWrite =
-    WRITE_TOOLS.includes(e.tool) && record?.outcome !== 'delivered' && record?.outcome !== 'cli-error';
-  const report = quietWrite ? null : reportLine(record);
+  const report = reportLine(outcomesFor(sessionId).get(e.tool_use_id));
   if (report) $.ui.log(report);
 
 

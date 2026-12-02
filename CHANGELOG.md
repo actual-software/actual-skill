@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-02
+
+### Changed
+- In Claude Code, a read that briefs nothing new no longer writes a `NO CHANGE` line to the transcript. `BRIEFED`, `BUDGET` and `CLI ERROR` lines stay, and `/rules-brief` still lists every read with its reason. Plugin version 3.2.1. See [Rule briefs](https://docs.actual.ai/guides/rule-briefs)
+
 ## [3.2.0] - 2026-12-01
 
 ### Changed

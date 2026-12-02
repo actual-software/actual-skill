@@ -1237,16 +1237,19 @@ test('a brief of one rule counts it in the singular, in the line and the pane', 
   expect(pane).toContain('1 ADR, 1 of 1 rule,');
 });
 
-test('a governed file already briefed says so rather than nothing', async (fire: any, on: any) => {
-  // The one case where silence is correct, and therefore the one most worth
-  // making visible: every bug in this mod looked exactly like this.
+test('a read with nothing new to brief writes no transcript line, and the pane lists it', async (fire: any, on: any) => {
+  // A row under every read that added nothing buried the rows that did. The
+  // pane is where a quiet read can still be told from a missing one.
   const logs: string[] = [];
   harness(on, { logs, cli: { exitCode: 0, stdout: '', stderr: '' } });
+  on('ui.render', async () => ({ type: 'engine', ref: 1 }));
 
-  await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts', tool_use_id: 'tu_3' });
-  const drawn = reported(logs);
+  await fire.tool.call({ tool: 'Bash', command: 'cat src/quiet-read.ts', tool_use_id: 'tu_3' });
+  expect(logs).toEqual([]);
 
-  expect(drawn).toContain('NO CHANGE');
+  const drawn = await drawnText(fire, 'Pane', 'rules-brief', { bodyColumns: 90 });
+  expect(drawn).toContain('quiet-read.ts');
+  expect(drawn).toContain('no new');
 });
 
 test('a CLI failure is shown, not swallowed', async (fire: any, on: any) => {
@@ -1548,18 +1551,6 @@ test('a result of any shape is briefed, and left exactly as it was', async (fire
   expect(r.result).toEqual(image);
 });
 
-test('a suppressed brief reports its reason, not silence', async (fire: any, on: any) => {
-  // The report sat after `if (!appended) return result`, so it only fired when
-  // something had actually been injected. Every dedup -- the commonest reason
-  // a read says nothing, and the one most worth seeing -- returned before it.
-  const logs: string[] = [];
-  harness(on, { cli: { exitCode: 0, stdout: '', stderr: '' }, logs });
-
-  await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
-  expect(logs.length).toBe(1);
-  expect(logs[0]).toContain('NO CHANGE');
-});
-
 test('the pane lists calls in the order they happened', async (fire: any, on: any) => {
   // Session order, because the rows explain each other: a `no new` row means
   // nothing until the delivered row it refers to has been read.
@@ -1591,40 +1582,6 @@ test('a suppressed row says no rules are left, not that the file was briefed', a
   expect(drawn).not.toContain('already');
 });
 
-test('a suppressed brief does not claim the file is governed', async (fire: any, on: any) => {
-  // In --claude-hook mode the CLI returns empty stdout both for a file whose
-  // decisions were already briefed and for a file nothing governs, so neither
-  // can be asserted. A real session reported
-  // `package.json, pnpm-lock.yaml governed, already briefed this session`
-  // where the lockfile is governed by nothing.
-  const logs: string[] = [];
-  harness(on, { cli: { exitCode: 0, stdout: '', stderr: '' }, logs });
-
-  await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
-  const line = reported(logs);
-
-  expect(line).toContain('NO CHANGE');
-  // The old line read `<files> governed, already briefed this session`, which
-  // claimed governance for every file it named. Asserted as the claim rather
-  // than the word, since "ungoverned" contains it.
-  expect(line).not.toMatch(/\bgoverned,/);
-  expect(line).not.toMatch(/already briefed this session/);
-});
-
-test('the reason the CLI names on stderr is what the line says', async (fire: any, on: any) => {
-  // Hook-mode stdout carries the brief the model reads, so it cannot explain
-  // itself. The CLI names the reason on stderr as `no-brief=<token>`.
-  const logs: string[] = [];
-  harness(on, {
-    cli: { exitCode: 0, stdout: '', stderr: 'actual rules brief: no-brief=already-briefed src/a.ts' },
-    logs,
-  });
-
-  await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
-  expect(reported(logs)).toContain('briefed earlier  a.ts');
-  expect(reported(logs)).not.toContain('or ungoverned');
-});
-
 test('a read of files nothing governs reports nothing', async (fire: any, on: any) => {
   // Most files in a repo are ungoverned, so a line on each would bury the
   // reads that matter. The pane still lists it.
@@ -1639,16 +1596,6 @@ test('a read of files nothing governs reports nothing', async (fire: any, on: an
 
   const drawn = await drawnText(fire, 'Pane', 'rules-brief', { bodyColumns: 90 });
   expect(drawn).toContain('no rules');
-});
-
-test('a CLI too old to name a reason degrades to the hedge', async (fire: any, on: any) => {
-  // Not to a guess: picking one of the two meanings would be wrong about half
-  // the files in a repo.
-  const logs: string[] = [];
-  harness(on, { cli: { exitCode: 0, stdout: '', stderr: '' }, logs });
-
-  await fire.tool.call({ tool: 'Bash', command: 'cat src/a.ts' });
-  expect(reported(logs)).toContain('briefed earlier, or ungoverned');
 });
 
 test('each quiet reason gets its own pane row', async (fire: any, on: any) => {
@@ -1700,7 +1647,7 @@ test('a row puts its state in a fixed-width column', async (fire: any, on: any) 
 
 test('every state is at most the column width', async (fire: any, on: any) => {
   // A state longer than the pad would push its own row's detail out of line.
-  for (const state of ['BRIEFED', 'NO CHANGE', 'BUDGET', 'CLI ERROR', 'BLOCKED', 'EXCEPTION', 'PASSED', 'FIXED', 'LET THROUGH']) {
+  for (const state of ['BRIEFED', 'BUDGET', 'CLI ERROR', 'BLOCKED', 'EXCEPTION', 'PASSED', 'FIXED', 'LET THROUGH']) {
     expect(state.length).toBeLessThanOrEqual(11);
   }
 });
@@ -2412,7 +2359,6 @@ test('an Edit of a file already briefed by its Read adds nothing, and says nothi
   expect(runs.length).toBe(2);
   expect(JSON.parse(runs[0].init.stdin).session_id).toBe(JSON.parse(runs[1].init.stdin).session_id);
   expect(briefed(edit)).toBe('');
-  // No NO CHANGE row: nearly every edit is of a file already read.
   expect(logs.length).toBe(linesAfterRead);
 });
 
