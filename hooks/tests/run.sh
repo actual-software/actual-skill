@@ -2992,6 +2992,28 @@ if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "records decisions in another 
 else
   fail "the normalize recommendation did not reach the agent as an offer to convert" "status=$st ctx=$ctx"
 fi
+# A decision governs and a new file isn't normalized: the CLI recommends
+# nothing, but signed out the hook still offers to convert it.
+rm -rf "${WORK}/cache"
+st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=listed)
+ctx=$(prompt_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "docs/adr/0002-queues.md: It has no ADR header." \
+   && printf '%s' "$ctx" | grep -qF "convert them with actual adr normalize" \
+   && printf '%s' "$ctx" | grep -qF "write only on their yes" \
+   && ! printf '%s' "$ctx" | grep -qF "drafts a first set of ADRs"; then
+  pass "signed out, a new file in another format beside governing decisions: an offer to normalize it"
+else
+  fail "a new unnormalized file in a governed repository was not offered to normalize" "status=$st ctx=$ctx"
+fi
+rm -rf "${WORK}/cache"
+st=$(run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=listed-signed-in)
+ctx=$(prompt_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "docs/adr/0002-queues.md: It has no ADR header." \
+   && ! printf '%s' "$ctx" | grep -qF "convert them with actual adr normalize"; then
+  pass "signed in, the same list is passed on with no offer to normalize"
+else
+  fail "signed in, the unnormalized list should be passed on without an offer" "status=$st ctx=$ctx"
+fi
 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=quoted >/dev/null
 if jq -e . < "${WORK}/out" >/dev/null 2>&1 \
    && prompt_context | grep -qxF '  docs/adr/0002 "draft".md: It has no ADR header.'; then
