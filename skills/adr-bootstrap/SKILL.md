@@ -252,7 +252,7 @@ A rule under `.claude/rules/` that a created ADR was drafted from still reaches 
 
 Start with what steps 1 and 2 did: the ADRs moved and converted, the decisions whose policies a model wrote, and the files still not converted, with why. Then add to adr-draft's report what the survey left: the drafts the person didn't pick, and anything it found that didn't warrant an ADR on its own, one line each. Name any `.claude/rules/` file or rule you removed, and the ones the person kept. adr-draft can update or delete any of the new ADRs later.
 
-Signed in, when the survey found files under `docs/adr/` that Actual AI doesn't have, name them and ask whether to send them to Actual AI with `actual adr create --all`. Run it only after a yes and report its result, both as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
+Signed in, when the survey found files under `docs/adr/` that Actual AI doesn't have, name them, say which are marked accepted and will govern in Actual AI at once, and ask whether to send them with `actual adr create --all`. Run it only after a yes and report its result, both as adr-draft's "Files in docs/adr/ that Actual AI doesn't have" section describes.
 
 ## Failure and completion
 
