@@ -71,6 +71,8 @@ Signed out, `list` reads the decision files under `docs/adr/` that carry an ADR 
 
 A file under `docs/adr/` with no ADR header, or one `actual adr discover` lists as written elsewhere, records a decision in another format, which no check reads yet, and so does an ADR in another tool's folder (step 1 lists them). Don't draft a new ADR for it: that leaves two copies of one decision. Convert it, as steps 1 and 2 describe, unless the person chooses a foundation set for many generated files there. A file under `docs/adr/drafts/` isn't converted (`normalize` leaves that folder alone), so count each as an intent and draft its decision to adr-draft's rules, naming the file it came from; whether to keep that file once the new ADR exists is the person's call.
 
+A review file an earlier run left in `docs/adr/drafts/` (it has the line `<!-- adr-bootstrap review -->`, as "Review in a file" writes it) is a review that wasn't finished. It and the draft files it lists are this skill's, not intents, so don't count or draft them. Before step 1, ask once whether to finish that review now, going on from step 4 of "Review in a file", or remove it with the files it lists, then go on to step 1. When the person would rather leave it for later, leave those files alone.
+
 Signed in, a file under `docs/adr/`, outside `docs/adr/drafts/`, with an ADR header that `list` doesn't show is a decision Actual AI doesn't have yet, such as one a signed-out `create` wrote. Don't propose it again. Sending such files is `actual adr create --all`, which sends the person's `docs/adr/` files to Actual AI, so never run it on your own: the report asks about them.
 
 Keep the answer `actual whoami` gave: it decides where each pick is created.
@@ -218,14 +220,15 @@ Group the drafts by the area of code or the topic they govern (`services/**`, te
 
 ### Review in a file
 
-For 100 drafts or more, or whenever the person would rather choose in their editor, offer a review file instead of questions:
+For 100 drafts or more, or whenever the person would rather choose in their editor, offer a review file instead of questions. It only adds files to `docs/adr/drafts/`, and removes only the ones it lists:
 
-1. Write each draft under `docs/adr/drafts/`, one file per draft named for its title, in adr-draft's shape. `refresh` and `normalize` leave that folder alone and write no rule file for it, so nothing governs yet; `discover` lists the files there as not normalized until you remove them.
-2. Write `docs/adr/drafts/REVIEW.md`: one table row per draft with a `keep` column set to `yes`, then its number, a link to its file, its policy counts and its scope, grouped under a heading per area. Say at its top that the person sets `keep` to `no` for a draft to skip, may edit any draft file, and tells you when they're done.
-3. When they say so, read `REVIEW.md` again and each kept draft file as it now reads, check each against adr-draft's rules, and create the kept drafts as "Create the picks" does, with the person's edits. Report any that fail a rule rather than creating it.
-4. Then delete `REVIEW.md` and every draft file you wrote, kept or skipped, so `docs/adr/drafts/` holds only what was there before; keep the skipped ones only if the person asks.
+1. Name a file for each draft, numbered in ranked order (`03-services-use-the-repository-layer.md`), and name the review file `REVIEW.md`. When a name is taken in `docs/adr/drafts/`, use the next free one (`-2`, `-3` before `.md`), so no file there is ever overwritten.
+2. Write the review file first, so it records every draft file before any exists. It starts with the lines `<!-- actual:ignore -->` and `<!-- adr-bootstrap review -->`, then says that the person sets `keep` to `no` for a draft to skip, may edit any draft file below its first line, and tells you when they're done. Below that, one table row per draft with a `keep` column set to `yes`, then its number, a link to its file, its policy counts and its scope, grouped under a heading per area.
+3. Write each draft file in adr-draft's shape, starting with the line `<!-- actual:ignore -->`. `discover` and `normalize` pass over a file with that line, and `refresh` leaves the folder out, so no draft is converted or governs before the person picks it.
+4. When they say they're done, read the review file again and each kept draft file as it now reads, check each against adr-draft's rules, and create the kept drafts as "Create the picks" does, with the person's edits and without the marker line. Report any that fail a rule rather than creating it.
+5. Then delete the review file and the draft files its table lists, kept or skipped; keep the skipped ones only if the person asks.
 
-Those files are yours to clean up; nothing else under `docs/adr/drafts/` is.
+Only the review file and the files it lists are yours to clean up. Nothing else under `docs/adr/drafts/` is, even a file whose name matches a draft's.
 
 ### Status, signed in only
 
