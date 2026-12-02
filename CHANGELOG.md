@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - adr-bootstrap no longer has you read and tick every draft. It lists each in one line (title, MUST and SHOULD counts, scope) and asks once: Accept all (recommended), Review one by one (Accept, Edit or Skip, with the full text only there), or Choose some. Past about 15 drafts it groups them by area and asks per group, and for 100 or more, or whenever you'd rather choose in your editor, it writes a review file under `docs/adr/drafts/` with a `keep` column and creates what you keep. Converting many files with `normalize` asks a question shared by many files once, grouped the same way, instead of once per file. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap#your-picks)
 - adr-bootstrap no longer caps its foundation set at ten ADRs. It drafts one for every decision in scope that warrants an ADR, ranked by how much code each governs, and a large set is answered as the line above describes: Accept all, group by group, or in a review file. A pattern the code follows only in part is drafted only when it's clear which way the code is going, and is otherwise named in the report as undecided. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap)
 
+## [3.2.1] - 2026-12-02
+
+### Changed
+- The `actual` skill's links to the Actual CLI's documentation (ADR commands, adr-bot and the Advisor, further reading) point to docs.actual.ai, where those pages moved. This repository's docs pages, which only pointed there, are removed; the README, AGENTS.md and CLAUDE.md point to docs.actual.ai, and the decisions stay in `docs/adr/`. See [The actual skill](https://docs.actual.ai/plugin/skills/actual)
+
 ## [3.2.0] - 2026-12-01
 
 ### Changed
