@@ -85,7 +85,9 @@
 import {
   offersOverride,
   blockingCall,
-  parseBlocking,
+  parseListing,
+  blockedDetail,
+  oneLine,
   denialQuestion,
   readAnswer,
   REASON_QUESTION,
@@ -413,7 +415,7 @@ function names(files) {
 //
 // The state is padded to the longest of them, which is why the detail and the
 // files line up across rows of different kinds.
-const STATE_WIDTH = 9;
+const STATE_WIDTH = 11;
 
 function row(state, detail, files) {
   const columns = [state.padEnd(STATE_WIDTH), detail];
@@ -587,6 +589,21 @@ function envelopeFor({ sessionId, agentId, cwd, filePath, tool = 'Read' }) {
   return JSON.stringify(envelope);
 }
 
+// The environment every `actual` this mod runs is given: the plugin's version,
+// from its own manifest, which the CLI compares with the oldest plugin it
+// supports. The shell hooks export the same variable (end of lib/bootstrap.sh).
+// A manifest that cannot be read sends none, which the CLI treats as a plugin
+// too old to say.
+async function cliEnv($) {
+  let version;
+  try {
+    version = JSON.parse(String(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`)))?.version;
+  } catch {
+    // Unreadable or not JSON: send nothing.
+  }
+  return typeof version === 'string' && version ? { ACTUAL_PLUGIN_VERSION: version } : {};
+}
+
 // Every tunable is readable two ways: a `userConfig` field, which gives the
 // operator a labelled row in the plugin's settings, and an environment
 // variable, which an operator can set for one session without editing
@@ -596,6 +613,7 @@ function envelopeFor({ sessionId, agentId, cwd, filePath, tool = 'Read' }) {
 // ACTUAL_* convention for exactly this, and `userConfig` values arrive in
 // register()'s `options` at load time, which no test harness in this build can
 // inject -- a tunable nothing can test is a tunable that quietly stops working.
+
 // Each env name is written as a literal at its call site, not composed from a
 // prefix, and the reads sit in one plain function rather than behind a table of
 // closures. Claude Code enforces both: `$.env.get` refuses a template with a
@@ -731,8 +749,8 @@ async function rulesBriefAvailable($, sessionId, cwd) {
       timeoutMs: SPAWN_TIMEOUT_MS,
     });
     ok = run.exitCode === 0;
-    // The same capability marker bootstrap.sh's have_adr_v2 reads: the help of
-    // a CLI that parses the ADR header v2 names it.
+    // The ADR header v2 capability marker: the help of a CLI that parses the
+    // ADR header v2 names it.
     briefReadsV2.set(sessionId, ok && (run.stdout ?? '').includes(ADR_V2_MARKER));
   } catch {
     // Cannot start (no `actual` on PATH) or still running at the timeout. The
@@ -765,7 +783,7 @@ async function forgetNegativeProbe($) {
 // is ignored; the first line is `---` once trailing whitespace is trimmed; a
 // closing `---` follows; and no line between them is an unindented ATX heading,
 // because a block with a heading in it is a markdown horizontal rule and the
-// parser reads the file as v1. Mirrors rules_file_has_v2_header in bootstrap.sh.
+// parser reads the file as v1.
 function hasV2Header(text) {
   const lines = text.replace(/^\uFEFF/, '').split('\n').map((l) => l.replace(/\r$/, ''));
   if (lines[0].trimEnd() !== '---') return false;
@@ -778,9 +796,9 @@ function hasV2Header(text) {
 }
 
 // True when the rule files carry an ADR header v2 and the installed CLI cannot
-// read it, so a brief built from them would be wrong. Mirrors adr_v2_unsupported
-// in bootstrap.sh: the same header test, the same silent pass for v1
-// repositories and for a CLI that names the marker. Call after
+// read it, so a brief built from them would be wrong. The CLI test is the
+// `adr-header-v2` marker.
+// Silent for v1 repositories and for a CLI that names the marker. Call after
 // rulesBriefAvailable, which is what learns the marker.
 //
 // The files are read in-process (no spawn), and only when the CLI lacks the
@@ -954,23 +972,50 @@ async function budgetLine($, sessionId, cap) {
   }
 }
 
-// Same three switches the shell hooks honour, read through $.env so a test can
-// set them. ACTUAL_CLI_SUBPROCESS is not an opt-out but a recursion guard:
-// actual-cli runs its conformance judge as a nested `claude -p`, and a judge
-// must weigh the rules it was handed, not rules a hook injected into its prompt
-// mid-run.
-//
+// The switches the shell hooks honour (lib/bootstrap.sh), read through $.env so
+// a test can set them. Each is an ACTUAL_* variable or a userConfig row, the
+// variable winning in both directions; only a row saved as false turns one off.
+// ACTUAL_CLI_SUBPROCESS is not an opt-out but a recursion guard: actual-cli
+// runs its conformance judge as a nested `claude -p`, and a judge must weigh
+// the rules it was handed, not rules a hook injected into its prompt mid-run.
+function switchOn(env, row) {
+  if (env === 'on') return true;
+  if (env === 'off') return false;
+  return row !== false;
+}
+
+// Every hook in this plugin: ACTUAL_HOOKS, or ACTUAL_PLAN_GATE=off, its first
+// name, or the `allHooks` row. Takes the three variables already read.
+function allOff([planGate, hooks, subprocess], options) {
+  return planGate === 'off' || !switchOn(hooks, options.allHooks) || subprocess === '1';
+}
+
 // Every mods API call is async, including $.env.get. Reading these without
 // awaiting compares a Promise to a string -- never equal, so every opt-out
 // silently stops working -- and leaks an unhandled rejection per call. Awaited
-// together rather than in sequence: three env reads are independent.
-async function optedOut($) {
-  const [planGate, briefSwitch, subprocess] = await Promise.all([
+// together rather than in sequence: the env reads are independent.
+async function hooksOff($, options) {
+  return allOff(await Promise.all([
     $.env.get('ACTUAL_PLAN_GATE'),
-    $.env.get('ACTUAL_RULES_BRIEF'),
+    $.env.get('ACTUAL_HOOKS'),
     $.env.get('ACTUAL_CLI_SUBPROCESS'),
+  ]), options);
+}
+
+// Briefing for a read (Read, and the shell's reads) or a write (Edit, Write).
+// ACTUAL_RULES_BRIEF=off turns off both. One round of reads, since this runs
+// on every briefed tool call.
+async function optedOut($, options, kind) {
+  const [planGate, hooks, subprocess, brief, reads, writes] = await Promise.all([
+    $.env.get('ACTUAL_PLAN_GATE'),
+    $.env.get('ACTUAL_HOOKS'),
+    $.env.get('ACTUAL_CLI_SUBPROCESS'),
+    $.env.get('ACTUAL_RULES_BRIEF'),
+    $.env.get('ACTUAL_RULES_BRIEF_READS'),
+    $.env.get('ACTUAL_RULES_BRIEF_WRITES'),
   ]);
-  return planGate === 'off' || briefSwitch === 'off' || subprocess === '1';
+  if (allOff([planGate, hooks, subprocess], options) || brief === 'off') return true;
+  return kind === 'write' ? !switchOn(writes, options.briefWrites) : !switchOn(reads, options.briefReads);
 }
 
 // Everything that happens once a set of governed files is in hand: the
@@ -1013,8 +1058,7 @@ async function deliverBrief($, e, result, paths, ctx) {
     // Once a session, as the budget row is: the state holds for every later read.
     if (!v2Announced.has(sessionId)) {
       v2Announced.add(sessionId);
-      // 0.9.0 is ADR_V2_MIN_CLI in lib/bootstrap.sh, which the shell messages share;
-      // a bash variable cannot reach this file, so change both together.
+      // 0.9.0 is the first CLI that reads the v2 header.
       $.ui.log(row('OLD CLI', 'rules use ADR header v2; upgrade actual to 0.9.0+ for briefs'));
     }
     return withContext(result, await debugNote($, 'not briefed', 'the rule files use ADR header v2, which this CLI cannot read'));
@@ -1059,6 +1103,7 @@ async function deliverBrief($, e, result, paths, ctx) {
           stdin: envelopeFor({ sessionId, agentId: e.agentId, cwd, filePath, tool: e.tool }),
           cwd,
           timeoutMs: SPAWN_TIMEOUT_MS,
+          env: await cliEnv($),
         }
       );
     } catch {
@@ -1111,8 +1156,8 @@ async function deliverBrief($, e, result, paths, ctx) {
   // count can have moved. A plan is a single turn, so turn.complete is too late.
   // It also records an ungoverned file's folder, which can move the areas
   // clause; most reads are ungoverned, so those refreshes are coalesced.
-  if (briefedFiles.length || exhausted) void refreshCount($);
-  else if ([...reasons.values()].includes('ungoverned')) refreshAreas($, sessionId);
+  if (briefedFiles.length || exhausted) void refreshCount($, options);
+  else if ([...reasons.values()].includes('ungoverned')) refreshAreas($, sessionId, options);
 
   if (appended) {
     // One record for the call, merging what each file contributed.
@@ -1230,7 +1275,7 @@ const WRITE_TOOLS = ['Edit', 'Write'];
 // session_id. A hot reload starts it over, which costs one repeated set.
 let announced;
 
-async function announce($) {
+async function announce($, options) {
   const sessionId = await $.session.id();
   if (!sessionId || sessionId === announced) return;
   // The same gates as the tool.call path, so a repository with no rules, or
@@ -1238,7 +1283,7 @@ async function announce($) {
   // every process it starts. Not the maxSessionChars cap: at 0 the mod is
   // still in charge and silent, and announcing is what keeps the hook silent
   // too. Skipping here never costs a brief: the hook runs its own checks.
-  if (await optedOut($)) return;
+  if (await optedOut($, options, 'write')) return;
   const cwd = await $.session.cwd();
   if (!cwd || !(await governedRulesDir($, sessionId, cwd))) return;
   // A literal name, so `claude plugin validate` lists exactly this one write.
@@ -1316,11 +1361,74 @@ function fitTo(text, columns) {
 async function sessionSummary($, sessionId, rulesDir, repoRoot) {
   const run = await $.process.run(
     ['actual', 'session', 'summary', '--session', sessionId, '--rules-dir', rulesDir, '--json'],
-    { cwd: repoRoot, timeoutMs: SPAWN_TIMEOUT_MS }
+    { cwd: repoRoot, timeoutMs: SPAWN_TIMEOUT_MS, env: await cliEnv($) }
   );
   if (run.exitCode !== 0) return null;
-  const { line } = JSON.parse(run.stdout);
-  return line === null || typeof line === 'string' ? { line } : null;
+  const { line, turn, last_check: lastCheck } = JSON.parse(run.stdout);
+  return line === null || typeof line === 'string' ? { line, turn, lastCheck } : null;
+}
+
+// ── a check's outcome in the transcript ─────────────────────────────────────
+//
+// A block raises the dialog, which says what broke; a pass, a fix and the
+// round limit letting a turn through say nothing on their own. So after each
+// gate answers, the mod reads the session's latest check from the summary and
+// writes its row once: only a check from this turn (the summary's turn), and
+// only one it hasn't shown (by `seq`). A CLI from before `last_check` shows
+// nothing. Never awaited by the gate.
+const shownChecks = new Map();
+
+export function checkRow(lastCheck) {
+  const n = lastCheck?.rules_total ?? 0;
+  const k = lastCheck?.rules_checked ?? 0;
+  const rules = k < n ? `${k} of ${counted(n, 'rule')} checked` : `${counted(k, 'rule')} checked`;
+  const what = lastCheck?.gate === 'plan' ? 'the plan follows' : "this turn's changes follow";
+  const adrs = (lastCheck?.adrs ?? []).map((t) => `"${oneLine(t)}"`).join(', ');
+  switch (lastCheck?.outcome) {
+    case 'passed':
+      return row('PASSED', `${what} your ADRs \u00b7 ${rules}`);
+    case 'fixed':
+      return row('FIXED', `${what} your ADRs now \u00b7 ${rules}`);
+    case 'let_through':
+      return row('LET THROUGH', `${adrs || 'a decision'} still broken; won't block again this session`);
+    default:
+      return null;
+  }
+}
+
+async function reportCheck($) {
+  try {
+    const [cwd, sessionId] = await Promise.all([$.session.cwd(), $.session.id()]);
+    if (!sessionId) return;
+    const rulesDir = await governedRulesDir($, sessionId, cwd);
+    if (!rulesDir) return;
+    const repoRoot = await resolveRepoRoot($, sessionId, cwd);
+    const summary = await sessionSummary($, sessionId, rulesDir, repoRoot);
+    const last = summary?.lastCheck;
+    if (!last || last.turn !== summary.turn || (shownChecks.get(sessionId) ?? 0) >= last.seq) return;
+    shownChecks.set(sessionId, last.seq);
+    const line = checkRow(last);
+    if (line) $.ui.log(line);
+  } catch {
+    // No CLI, a timeout, output that did not parse: no row.
+  }
+}
+
+// The reason an exception was recorded with, as the row names it.
+const REASON_WORDS = {
+  misread: 'the check misread the change',
+  'not-here': "the ADR doesn't apply here",
+  'adr-wrong': 'the ADR is wrong',
+  'adr-outdated': 'the ADR is out of date',
+  accepted: 'kept as is',
+};
+
+function exceptionRow(rules, keys, why) {
+  const titles = [...new Set(rules.map((r) => (r?.title ? `"${oneLine(r.title)}"` : oneLine(r?.rule_id))).filter(Boolean))];
+  const named = titles.length ? titles.join(', ') : keys.map((k) => k.split('::').pop()).join(', ');
+  const code = String(why ?? '').trim().split(/\s+/)[0];
+  const reason = REASON_WORDS[code] ?? (why ? oneLine(why).slice(0, 80) : 'no reason given');
+  return row('EXCEPTION', `${named} won't block again this session \u00b7 reason: ${reason}`);
 }
 
 // Never rejects. The rules directory is the one the briefs are filed under,
@@ -1330,13 +1438,15 @@ async function sessionSummary($, sessionId, rulesDir, repoRoot) {
 // one leaves the newer line, and the band is asked to redraw only when its
 // line changes, because a render answer is cached until
 // $.ui.invalidate.
-async function refreshCount($, onSpawn) {
+async function refreshCount($, options, onSpawn) {
   const ticket = ++countRefreshes;
   try {
     if ((await $.env.get('ACTUAL_CLI_SUBPROCESS')) === '1') return;
     const [cwd, sessionId] = await Promise.all([$.session.cwd(), $.session.id()]);
     if (!sessionId) return;
-    const rulesDir = await governedRulesDir($, sessionId, cwd);
+    // Every hook switched off hides the band too: no CLI call, and a line
+    // already shown is cleared, as for a repository with nothing to govern.
+    const rulesDir = (await hooksOff($, options)) ? null : await governedRulesDir($, sessionId, cwd);
     let text;
     if (rulesDir) {
       const repoRoot = await resolveRepoRoot($, sessionId, cwd);
@@ -1360,7 +1470,7 @@ async function refreshCount($, onSpawn) {
 // single rerun, so a burst costs one spawn, or two when it straddles one.
 const areaRefreshes = new Map();
 
-function refreshAreas($, sessionId) {
+function refreshAreas($, sessionId, options) {
   const queued = areaRefreshes.get(sessionId);
   if (queued) {
     if (queued.spawned) queued.again = true;
@@ -1372,7 +1482,7 @@ function refreshAreas($, sessionId) {
     try {
       do {
         state.spawned = state.again = false;
-        await refreshCount($, () => (state.spawned = true));
+        await refreshCount($, options, () => (state.spawned = true));
       } while (state.again);
     } finally {
       areaRefreshes.delete(sessionId);
@@ -1387,15 +1497,14 @@ const overrideNotes = new Map();
 // What the override dialog needs to record against the gates' own context: the
 // session, and the rules directory and repository root they checked against.
 // Null where governance is off or nothing is governed, as for the gates.
-async function overrideContext($) {
-  if ((await $.env.get('ACTUAL_CLI_SUBPROCESS')) === '1') return null;
-  if ((await $.env.get('ACTUAL_PLAN_GATE')) === 'off') return null;
+async function overrideContext($, options) {
+  if (await hooksOff($, options)) return null;
   const [cwd, sessionId] = await Promise.all([$.session.cwd(), $.session.id()]);
   if (!sessionId) return null;
   const rulesDir = await governedRulesDir($, sessionId, cwd);
   if (!rulesDir) return null;
   const repoRoot = await resolveRepoRoot($, sessionId, cwd);
-  return { sessionId, cwd, repoRoot, rulesDir };
+  return { sessionId, cwd, repoRoot, rulesDir, env: await cliEnv($) };
 }
 
 // One `check-override --claude-hook` through the mod's own spawn, which the CLI
@@ -1439,18 +1548,20 @@ async function unattendedOn($, options) {
 async function askAboutDenial($, gate, reason, options) {
   if (!(await overrideDialogOn($, options))) return { text: reason };
   if (!offersOverride(reason)) return { text: reason };
-  const ctx = await overrideContext($);
+  const ctx = await overrideContext($, options);
   if (!ctx) return { text: reason };
   // The rules to list come from the CLI's session state, not the deny text.
-  let keys = null;
+  let listing = null;
   try {
     const { argv, init } = blockingCall(ctx, gate);
-    keys = parseBlocking(await $.process.run(argv, init));
+    listing = parseListing(await $.process.run(argv, init));
   } catch {
-    keys = null;
+    listing = null;
   }
-  const q = denialQuestion(gate, reason, keys);
+  const q = denialQuestion(gate, reason, listing?.keys ?? null, listing?.question ?? null);
   if (!q) return { text: reason };
+  const detail = blockedDetail(listing.rules);
+  if (detail) $.ui.log(row('BLOCKED', detail));
   let answer;
   try {
     answer = await $.ui.ask(q.question, { header: q.header, options: q.options });
@@ -1469,7 +1580,8 @@ async function askAboutDenial($, gate, reason, options) {
   for (const target of read.targets) {
     answers.push(await runOverride($, ctx, overridePrompt(target, why), 'dialog', gate));
   }
-  return overrideOutcome(q, read.targets, answers);
+  const outcome = overrideOutcome(q, read.targets, answers);
+  return outcome.pass ? { ...outcome, row: exceptionRow(listing.rules, q.keys, why) } : outcome;
 }
 
 export function register(on, options = {}) {
@@ -1478,6 +1590,7 @@ export function register(on, options = {}) {
   // (override-dialog.js). Every failure there leaves the answer as it was.
   on('classic.PreToolUse', { tool: 'ExitPlanMode' }, async ($, e, next) => {
     const r = await next(e);
+    void reportCheck($);
     if (typeof r?.deny !== 'string') return r;
     try {
       const settled = await askAboutDenial($, 'plan', r.deny, options);
@@ -1489,8 +1602,8 @@ export function register(on, options = {}) {
         // transcript line.
         if (settled.note) {
           overrideNotes.set(await $.session.id(), settled.note);
-          $.ui.log(settled.note.replace('The user overrode', 'Overrode').replace(' in the override dialog', ' for this session'));
         }
+        if (settled.row) $.ui.log(settled.row);
         const { deny: _deny, ...rest } = r;
         return rest;
       }
@@ -1519,15 +1632,14 @@ export function register(on, options = {}) {
   // The implementation gate is impl-gate.sh on Stop; a block is its denial.
   on('classic.Stop', async ($, e, next) => {
     const r = await next(e);
+    void reportCheck($);
     if (typeof r?.block !== 'string') return r;
     try {
       const settled = await askAboutDenial($, 'impl', r.block, options);
       if (settled.pass) {
         // The turn ends with no tool result to carry a note, so only the user
         // is told, by the same transcript line the plan path writes.
-        if (settled.note) {
-          $.ui.log(settled.note.replace('The user overrode', 'Overrode').replace(' in the override dialog', ' for this session'));
-        }
+        if (settled.row) $.ui.log(settled.row);
         const { block: _block, ...rest } = r;
         return rest;
       }
@@ -1545,7 +1657,7 @@ export function register(on, options = {}) {
   on('prompt.submit', async ($, e, next) => {
     if (!isTypedOverride(e)) return next(e);
     try {
-      const ctx = await overrideContext($);
+      const ctx = await overrideContext($, options);
       if (!ctx) return next(e);
       const line = typedOverrideLine(await runOverride($, ctx, cliPrompt(e.text), 'prompt'));
       return next({ ...e, context: [...(e.context ?? []), line] });
@@ -1557,7 +1669,7 @@ export function register(on, options = {}) {
   on('session.start', async ($, e, next) => {
     // The count's first reading belongs here: at startup classic.SessionStart
     // fires before the session binds.
-    void refreshCount($);
+    void refreshCount($, options);
     try {
       await $.command.register({
         name: 'rules-brief',
@@ -1573,15 +1685,26 @@ export function register(on, options = {}) {
   on('turn.complete', ($, e, next) => {
     if (e.agentId === undefined) {
       void forgetNegativeProbe($);
-      void refreshCount($);
+      void refreshCount($, options);
     }
     return next(e);
   });
 
   // Every later start in this process: /clear, compaction, resume and fork.
   // session.start fires once per process and sees none of them.
-  on('classic.SessionStart', ($, e, next) => {
-    if (e.source !== 'startup') void refreshCount($);
+  on('classic.SessionStart', async ($, e, next) => {
+    // A compact or clear empties the context the budget guarded, so it starts
+    // over, as preflight.sh has the CLI forget what it briefed.
+    if (e.source === 'compact' || e.source === 'clear') {
+      try {
+        const sessionId = await $.session.id();
+        spent.delete(sessionId);
+        budgetAnnounced.delete(sessionId);
+      } catch {
+        // Without a session there is no budget to start over.
+      }
+    }
+    if (e.source !== 'startup') void refreshCount($, options);
     return next(e);
   });
 
@@ -1658,7 +1781,7 @@ export function register(on, options = {}) {
   on('classic.PreToolUse', async ($, e, next) => {
     if (WRITE_TOOLS.includes(e?.tool)) {
       try {
-        await announce($);
+        await announce($, options);
       } catch {
         // rules-brief.sh briefs beside the mod: a duplicate, not a failure.
       }
@@ -1680,7 +1803,7 @@ export function register(on, options = {}) {
     const result = await next(e);
 
     try {
-      if (await optedOut($)) return result;
+      if (await optedOut($, options, WRITE_TOOLS.includes(e.tool) ? 'write' : 'read')) return result;
       if (result?.deny || result?.isError) return result;
 
       const [cwd, sessionId] = await Promise.all([$.session.cwd(), $.session.id()]);

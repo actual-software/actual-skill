@@ -22,9 +22,8 @@
 #                no real escape -- must still block
 #   deny-escaped-backslash-escape  deny whose reason has an escaped backslash
 #                followed by a real \u0070 escape -- must still be refused
-#   deny-override-old / deny-override-bare  deny ending on the sentence that
-#                tells the user to type the override command, named as CLI
-#                0.18.0 names it or as later releases do (override_reason below);
+#   deny-override-bare  deny ending on the sentence that tells the user to
+#                type the override command, by its bare name (override_reason below);
 #                under --codex-hook the same reason in Codex's block
 #   notice       the subcommand exists, the material conforms but the CLI has a
 #                disclosure to make (partial coverage / round-limit pass): exit
@@ -44,20 +43,8 @@
 #                       a decoder resolving the duplicate key last-wins reads allow
 #   no-plan-check   an older CLI that does not know the plan-check subcommand
 #                   (impl-check, if invoked, still behaves as "allow")
-#   no-impl-check   a CLI with plan-check but that predates impl-check (AK-755)
-#                   (plan-check, if invoked, still behaves as "allow")
-#   no-turn-start   a 0.6.x CLI: impl-check exists, but its --help does not name
-#                   UserPromptSubmit, the dispatch turn-start.sh probes for
-#                   (both subcommands, if invoked, still behave as "allow")
-#   no-adr-v2    a 0.8.x CLI: every subcommand exists, but `rules brief --help`
-#                does not name the adr-header-v2 capability marker (every other
-#                mode does, as a current CLI)
-#   no-codex-hook  a 0.12.x CLI: every subcommand exists, but `plan-check --help`
-#                does not name the codex-hook capability marker and every
-#                --codex-hook call is rejected the way clap rejects an unknown flag
-#                (every other mode has the marker, as a current CLI).
-#                ACTUAL_TEST_CODEX=old does the same alongside any other mode.
 #   crash        the subcommand panics
+#   service-error  the subcommand fails with exit 3, an ordinary API error
 #   garbage      the subcommand exits 0 but prints non-JSON
 #   cannot-run   the CLI does not run at all, like npm's launcher with its
 #                platform package missing: every call, --version included,
@@ -111,8 +98,8 @@
 # brief-notice-* modes vary that line: quoted (escaped quotes, forwarded),
 # structure (unescaped quotes that add keys), backslash (an unpaired trailing
 # backslash), escaped (a \uXXXX escape) and empty. brief-notice prints the
-# Codex shape whatever the host. `rules brief --codex-session-start` records its
-# argv and stdin and prints nothing. `session summary --codex-hook` prints the
+# Codex shape whatever the host. `rules brief --claude-session-start` and
+# `--codex-session-start` record their argv and stdin and print nothing. `session summary --codex-hook` prints the
 # line as {"systemMessage":...}; ACTUAL_TEST_SUMMARY varies it: none prints
 # nothing, extra adds a decision, plain prints the bare line, crash panics.
 # With ACTUAL_TELEMETRY_DEBUG set, every --claude-hook call first prints the line
@@ -130,29 +117,30 @@
 # AK-755), so the two subcommands' --claude-hook output is byte-for-byte the
 # same shape for every mode below -- this fake mirrors that.
 #
-# `actual --version` and `actual version --json`, which preflight.sh's minimum
-# version check reads, ignore every mode but cannot-run and answer from their
-# own variables:
+# `actual --version`, which the hooks' minimum version check reads, ignores
+# every mode but cannot-run and answers from its own variables:
 #   ACTUAL_TEST_VERSION  what --version reports after "actual ". Unset, a
 #                        version far above any minimum the plugin declares, so
-#                        only the tests that set it reach the upgrade offer.
-#   ACTUAL_TEST_CHANNEL  unset, `version` is an unrecognized subcommand, as on
-#                        every release before it. homebrew, npm and other print
-#                        the documented object for that channel, and npm-bare
-#                        npm's command without @latest. The rest name a command
-#                        that must not be passed on: unsafe carries shell
-#                        syntax, escaped a \uXXXX escape, foreign another
-#                        package, and suffixed npm's command with a second
-#                        package after it. --check is refused outright: it asks
-#                        the npm registry, which no hook may do.
-#   ACTUAL_TEST_RELEASE_URL  the release_url `version --json` reports, by
-#                        default the release page actual-cli always names.
-#   ACTUAL_TEST_HANG     --version or version: that call prints its answer and
-#                        then never finishes, like npm's launcher with the real
-#                        binary stuck under it. A child holds stdout open for
+#                        only the tests that set it reach a version block.
+#   ACTUAL_TEST_HANG     set: --version prints its answer and then never
+#                        finishes, like npm's launcher with the real binary
+#                        stuck under it. A child holds stdout open for
 #                        ACTUAL_TEST_HANG_SECONDS (default 10).
 #   ACTUAL_TEST_CALLS    a file each invocation appends its argv to, one line
 #                        per call, so tests can count spawns.
+#   ACTUAL_TEST_PLUGIN_VERSIONS  a file each invocation appends
+#                        "<ACTUAL_PLUGIN_VERSION or -> <argv>" to, so tests can
+#                        see every call carried the plugin's version.
+#   ACTUAL_TEST_REFUSE   cli, plugin or silent (exit 78, nothing on stderr): the
+#                        version gate actual-cli 0.19.0 adds.
+#                        Every call except the exempt ones (--version, version,
+#                        help, self-update, update) prints the CLI's
+#                        one-line refusal on stderr, nothing on stdout, and
+#                        exits 78. ACTUAL_TEST_REFUSE_WARN=1 logs a warning
+#                        line before it, as the CLI's tracing may.
+#
+# `actual update ...` records its argv to $ACTUAL_TEST_CAPTURE.update (one line
+# per call, appended) and exits 0 at once, as a CLI with nothing to update does.
 
 set -uo pipefail
 
@@ -161,65 +149,45 @@ mode="${ACTUAL_TEST_MODE:-allow}"
 if [ -n "${ACTUAL_TEST_CALLS:-}" ]; then
   printf '%s\n' "$*" >> "$ACTUAL_TEST_CALLS"
 fi
+if [ -n "${ACTUAL_TEST_PLUGIN_VERSIONS:-}" ]; then
+  printf '%s %s\n' "${ACTUAL_PLUGIN_VERSION:--}" "$*" >> "$ACTUAL_TEST_PLUGIN_VERSIONS"
+fi
+
+if [ "${1:-}" = "update" ]; then
+  [ -n "${ACTUAL_TEST_CAPTURE:-}" ] && printf '%s\n' "$*" >> "${ACTUAL_TEST_CAPTURE}.update"
+  exit 0
+fi
+
+if [ -n "${ACTUAL_TEST_REFUSE:-}" ]; then
+  case "${1:-}" in
+    --version|version|help|self-update) ;;
+    *)
+      cat >/dev/null
+      [ -n "${ACTUAL_TEST_REFUSE_WARN:-}" ] && printf '2026-11-29T10:00:00Z  WARN actual::config: ignoring an unknown key\n\n' >&2
+      case "$ACTUAL_TEST_REFUSE" in
+        silent) ;;
+        plugin) echo "Your Actual plugin ${ACTUAL_PLUGIN_VERSION:-} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code." >&2 ;;
+        *) echo "actual ${ACTUAL_TEST_VERSION:-0.19.0} is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again." >&2 ;;
+      esac
+      exit 78 ;;
+  esac
+fi
 
 if [ "$mode" = "cannot-run" ]; then
   echo "actual: platform package \"@actualai/actual-test\" not installed. Try reinstalling with npm install." >&2
   exit "${ACTUAL_TEST_EXIT:-1}"
 fi
 
-hang_if_asked() {
-  if [ "${ACTUAL_TEST_HANG:-}" = "$1" ]; then
-    sleep "${ACTUAL_TEST_HANG_SECONDS:-10}" &
-    wait
-  fi
-}
 
 if [ "${1:-}" = "--version" ]; then
   echo "actual ${ACTUAL_TEST_VERSION:-99.0.0-test}"
-  hang_if_asked --version
+  if [ -n "${ACTUAL_TEST_HANG:-}" ]; then
+    sleep "${ACTUAL_TEST_HANG_SECONDS:-10}" &
+    wait
+  fi
   exit 0
 fi
 
-if [ "${1:-}" = "version" ]; then
-  for arg in "$@"; do
-    if [ "$arg" = "--check" ]; then
-      echo "fake actual: version --check asks the npm registry" >&2
-      exit 3
-    fi
-  done
-  case "${ACTUAL_TEST_CHANNEL:-}" in
-    homebrew) channel='"homebrew"' command='"brew upgrade actual-software/actual/actual"' ;;
-    npm)      channel='"npm"' command='"npm install -g @actualai/actual@latest"' ;;
-    npm-bare) channel='"npm"' command='"npm install -g @actualai/actual"' ;;
-    other)    channel='"other"' command=null ;;
-    unsafe)   channel='"homebrew"' command='"brew upgrade actual-software/actual/actual; echo injected"' ;;
-    escaped)  channel='"npm"' command='"npm install -g @actualai/actual@latest \u0026\u0026 echo injected"' ;;
-    foreign)  channel='"npm"' command='"npm install -g @injected/actual"' ;;
-    suffixed) channel='"npm"' command='"npm install -g @actualai/actual @injected/extra"' ;;
-    *)
-      echo "error: unrecognized subcommand 'version'" >&2
-      exit 2 ;;
-  esac
-  # Pretty-printed, as actual-cli's own documentation shows it.
-  printf '{\n  "current_version": "%s",\n  "latest_version": null,\n  "update_available": null,\n  "channel": %s,\n  "upgrade_command": %s,\n  "release_url": "%s"\n}\n' \
-    "${ACTUAL_TEST_VERSION:-99.0.0-test}" "$channel" "$command" \
-    "${ACTUAL_TEST_RELEASE_URL:-https://github.com/actual-software/actual-releases/releases/latest}"
-  hang_if_asked version
-  exit 0
-fi
-
-# A CLI that predates --codex-hook rejects it, wherever it appears.
-codex_old=0
-{ [ "$mode" = "no-codex-hook" ] || [ "${ACTUAL_TEST_CODEX:-}" = "old" ]; } && codex_old=1
-for arg in "$@"; do
-  case "$arg" in
-    --codex-hook|--codex-session-start)
-      if [ "$codex_old" -eq 1 ]; then
-        echo "error: unexpected argument '${arg}' found" >&2
-        exit 2
-      fi ;;
-  esac
-done
 
 subcommand="${1:-}"
 # `actual adr refresh`, which every hook but session-end.sh runs first. Like the
@@ -357,11 +325,6 @@ if [ "$subcommand" = "rules" ] && [ "${2:-}" = "brief" ]; then
   fi
   if [ "${1:-}" = "--help" ]; then
     echo "Usage: actual rules brief [--claude-hook] [--rules-dir <dir>]"
-    # The capability marker the plugin probes for (AK-962); a 0.8.x CLI lacks it.
-    # ACTUAL_TEST_ADR_V2=old does the same alongside a rules brief mode.
-    if [ "$mode" != "no-adr-v2" ] && [ "${ACTUAL_TEST_ADR_V2:-}" != "old" ]; then
-      echo "Capability marker: adr-header-v2"
-    fi
     exit 0
   fi
   has_claude_hook=0
@@ -372,7 +335,7 @@ if [ "$subcommand" = "rules" ] && [ "${2:-}" = "brief" ]; then
       --claude-hook) has_claude_hook=1 ;;
       --codex-hook) has_claude_hook=1; codex_brief=1 ;;
       --no-brief-notice) brief_notice=0 ;;
-      --codex-session-start)
+      --claude-session-start|--codex-session-start)
         if [ -n "${ACTUAL_TEST_CAPTURE:-}" ]; then
           printf '%s\n' "$@" > "${ACTUAL_TEST_CAPTURE}.session-start.argv"
           cat > "${ACTUAL_TEST_CAPTURE}.session-start"
@@ -498,17 +461,9 @@ if [ "$subcommand" = "plan-check" ] && [ "$mode" = "no-plan-check" ]; then
   echo "error: unrecognized subcommand 'plan-check'" >&2
   exit 2
 fi
-if [ "$subcommand" = "impl-check" ] && [ "$mode" = "no-impl-check" ]; then
-  echo "error: unrecognized subcommand 'impl-check'" >&2
-  exit 2
-fi
 
 if [ "${1:-}" = "--help" ]; then
   echo "Usage: actual ${subcommand} [--claude-hook] [--rules-dir <dir>]"
-  if [ "$subcommand" = "impl-check" ] && [ "$mode" != "no-turn-start" ]; then
-    echo "An envelope whose hook_event_name is UserPromptSubmit checks nothing and prints nothing."
-  fi
-  [ "$codex_old" -eq 0 ] && echo "      --codex-hook  Read a Codex hook envelope. Capability marker: codex-hook"
   exit 0
 fi
 
@@ -535,16 +490,17 @@ fi
 payload=$(cat)
 if [ -n "${ACTUAL_TEST_CAPTURE:-}" ]; then
   printf '%s' "$payload" > "$ACTUAL_TEST_CAPTURE"
+  # The CLI reads ACTUAL_PROMPT_RANK itself, so the hooks must leave it in the
+  # environment they hand it.
+  printf '%s' "${ACTUAL_PROMPT_RANK-unset}" > "${ACTUAL_TEST_CAPTURE}.prompt-rank"
 fi
 
-# deny-override-old and deny-override-bare: a deny as hook_deny_reason writes it
-# for a session, ending on the sentence that tells the user to type the override
-# command, under the name CLI 0.18.0 prints (old) or the bare one later releases
-# print. The quoted plan is non-ASCII and names hooks/override-dialog.js, a path
+# deny-override-bare: a deny as hook_deny_reason writes it for a session,
+# ending on the sentence that tells the user to type the override command, by
+# the bare name the CLI prints. The quoted plan is non-ASCII and names hooks/override-dialog.js, a path
 # holding `/override` that the gates must leave alone. JSON-string-escaped, as
 # the CLI prints it.
 override_name='/override'
-[ "$mode" = deny-override-old ] && override_name='/actual-cli:override'
 override_reason='CONFLICT R-001 (MUST): the handler writes SQL itself — rule: \"all persistence goes through the repository layer.\" — plan: \"Café: edit hooks/override-dialog.js so the dialog shows the rule — naïve ✓\"\nA revised plan is re-checked automatically. Session: test-session. Only the user can override a rule — the agent must not try. Tell the user they can type `'"$override_name"' <rule-id> [code] [reason]` (or `'"$override_name"' all`) as a message in this session, or run `actual check-override` from an ordinary terminal (see `actual check-override --help`).'
 
 if [ "$codex" -eq 1 ]; then
@@ -572,12 +528,12 @@ if [ "$codex" -eq 1 ]; then
     codex-block-notice-empty) printf '{"decision":"block","reason":"%s","systemMessage":""}\n' "$codex_question"; exit 0 ;;
     codex-block-notice-twice) printf '{"decision":"block","reason":"%s","systemMessage":"%s","systemMessage":"x"}\n' "$codex_question" "$codex_notice"; exit 0 ;;
     codex-claude-shape) mode=deny ;;
-    deny-override-old|deny-override-bare) printf '{"decision":"block","reason":"%s"}\n' "$override_reason"; exit 0 ;;
+    deny-override-bare) printf '{"decision":"block","reason":"%s"}\n' "$override_reason"; exit 0 ;;
   esac
 fi
 
 case "$mode" in
-  allow|no-plan-check|no-impl-check|no-turn-start|no-adr-v2|no-codex-hook)
+  allow|no-plan-check)
     # Conforming plan: silent on permissionDecision so the user's dialog stays.
     exit 0
     ;;
@@ -596,7 +552,7 @@ case "$mode" in
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"R-001 MUST: all persistence goes through the repository layer. The plan adds direct SQL in the handler."}}\n'
     exit 0
     ;;
-  deny-override-old|deny-override-bare)
+  deny-override-bare)
     printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$override_reason"
     exit 0
     ;;
@@ -692,6 +648,10 @@ case "$mode" in
   crash)
     echo "thread 'main' panicked at src/plan_check.rs:42" >&2
     exit 101
+    ;;
+  service-error)
+    echo "Error: the Actual API is unavailable (HTTP 503)" >&2
+    exit 3
     ;;
   garbage)
     echo "not json at all"

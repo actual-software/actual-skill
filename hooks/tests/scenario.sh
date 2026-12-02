@@ -86,9 +86,19 @@ cmd_doctor() {
     printf '  FAIL  %s is missing or has no `rules brief` subcommand\n' "$CLI"; fail=1
   fi
 
-  # ADR header v2: the hooks stand down on v2 files when the CLI does not name
-  # the capability marker, so a scenario against them would measure nothing.
-  # Same first-line test as rules_have_v2_header in hooks/lib/bootstrap.sh.
+  # Below the plugin's minimum the hooks block every turn in a repository with
+  # rules, so a scenario would measure only the block.
+  local min have
+  min=$(sed -n 's/^MIN_CLI_VERSION=//p' "${HOOKS_DIR}/lib/bootstrap.sh")
+  have=$("$CLI" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
+  if [ -n "$have" ] && [ "$(printf '%s\n%s\n' "$min" "$have" | sort -V | head -n1)" = "$min" ]; then
+    printf '  ok    %s %s meets the plugin minimum %s\n' "$CLI" "$have" "$min"
+  else
+    printf '  FAIL  %s reports version %s; the plugin needs %s or newer\n' "$CLI" "${have:-unknown}" "$min"; fail=1
+  fi
+
+  # ADR header v2: the mod stands down on v2 files when the CLI lacks the
+  # adr-header-v2 marker, so a scenario against them would measure nothing.
   if [ "$count" -gt 0 ]; then
     local f first v2=0 help have_marker
     for f in "$rules"/*.md; do
@@ -107,7 +117,7 @@ cmd_doctor() {
         printf '  ok    v2 rule headers present and %s reads them (adr-header-v2)\n' "$CLI"
       else
         printf '  FAIL  rule documents carry a v2 header but %s lacks the adr-header-v2\n' "$CLI"
-        printf '        marker (needs 0.9.0+): the hooks stand down on this repo\n'; fail=1
+        printf '        marker: the mod stands down on this repo\n'; fail=1
       fi
     fi
   fi

@@ -18,7 +18,9 @@
   <a href="https://github.com/actual-software/actual-plugin/stargazers"><img src="https://img.shields.io/github/stars/actual-software/actual-plugin?style=flat" alt="Stars"></a>
 </p>
 
-In Claude Code, the Actual.AI Plugin checks your coding agent's work against the architecture rules committed in `.actual/rules/`: its plan before you see the approval dialog, and its changes at the end of every turn. A conflict goes back to the agent with the reason. As the agent reads a file, it's briefed on the rules that govern it, and you can override a denied rule from the session. The [actual CLI](https://github.com/actual-software/actual-cli) does the checking. The plugin's `actual` skill runs and troubleshoots it for your agent, and its `adr-draft` and `adr-bootstrap` skills write ADRs with you, one at a time or as a repository's first set. The same checks and briefing run in Codex, with [a few differences](docs/reference.md#governance-in-codex).
+In Claude Code, the Actual.AI Plugin checks your coding agent's work against the architecture rules committed in `.actual/rules/`: its plan before you see the approval dialog, and its changes at the end of every turn. A conflict goes back to the agent with the reason. As the agent reads a file, it's briefed on the rules that govern it, and you can override a denied rule from the session. The [actual CLI](https://github.com/actual-software/actual-cli) does the checking. The plugin's `actual` skill runs and troubleshoots it for your agent, and its `adr-draft` and `adr-bootstrap` skills write ADRs with you, one at a time or as a repository's first set. The same checks and briefing run in Codex, with [a few differences](https://docs.actual.ai/guides/codex).
+
+Documentation for the plugin and the actual CLI is at [docs.actual.ai](https://docs.actual.ai).
 
 ## Getting started
 
@@ -30,17 +32,19 @@ In Claude Code, the Actual.AI Plugin checks your coding agent's work against the
    /reload-plugins
    ```
 
-2. Install the actual CLI, which runs the checks:
+2. Switch on auto-update, so you get each new version of the plugin without updating it yourself. It's off for this marketplace until you turn it on: run `/plugin`, open the **Marketplaces** tab, select `actual-ai` and choose **Turn on auto-update** (**Enable auto-update** in older versions of Claude Code). [Updates in Claude Code](https://docs.actual.ai/install-plugin#updates-in-claude-code).
+
+3. Install the actual CLI, which runs the checks:
 
    ```bash
    npm install -g @actualai/actual
    ```
 
-   [Homebrew and other install options](docs/install.md).
+   [Homebrew and other install options](https://docs.actual.ai/install-cli).
 
-3. Optionally, run `actual login` to sign in to Actual AI. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`.
+4. Optionally, run `actual login` to sign in to Actual AI. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`.
 
-4. Add your team's architecture decisions. Signed out, `actual adr create` (CLI 0.17.0 or later; `new` is its alias) writes each one into `docs/adr/` as accepted, along with the rule file under `.actual/rules/` that the checks read:
+5. Add your team's architecture decisions. Signed out, `actual adr create` (`new` is its alias) writes each one into `docs/adr/` as accepted, along with the rule file under `.actual/rules/` that the checks read:
 
    ```bash
    actual adr create "Use Postgres for storage" --policy "MUST: Services store relational data in Postgres."
@@ -52,7 +56,7 @@ In Claude Code, the Actual.AI Plugin checks your coding agent's work against the
 
 From then on, every plan and every turn in that repository is checked against those decisions.
 
-To install the plugin in Codex, see [Codex plugin](docs/install.md#codex-plugin). `npx skills add actual-software/actual-plugin` installs the skills alone, without the checks, in Claude Code or another agent.
+To install the plugin in Codex, see [Codex plugin](https://docs.actual.ai/install-plugin#codex). `npx skills add actual-software/actual-plugin` installs the skills alone, without the checks, in Claude Code or another agent.
 
 ## Use
 
@@ -66,7 +70,7 @@ The checks run on their own. You can also ask your agent:
 - "Propose the foundation ADRs for this repository."
 - "List our draft decisions in Actual AI."
 
-When a check denies, Claude Code asks whether to revise or override; `/actual:override <rule-id|all> [code] [reason]` overrides from the prompt at any time. The [reference](docs/reference.md) covers the checks, overrides, rule briefing, settings and troubleshooting. The `adr-draft` skill creates, changes or removes one ADR with you, and `adr-bootstrap` proposes a set from the code, your ADR files and, if you agree, your past sessions in the repository, then creates the ones you pick through `adr-draft`. Signed out, each is an accepted file in `docs/adr/` that the checks enforce at once, and signed in, a decision in Actual AI, accepted or a draft as you choose ([Drafting ADRs](docs/reference.md#drafting-adrs)). The `actual` skill still runs adr-bot and the Advisor when you ask for them: [adr-bot and the Advisor](docs/adr-bot-and-advisor.md).
+When a check denies, Claude Code asks whether to revise or override; `/actual:override <rule-id|all> [code] [reason]` overrides from the prompt at any time. The docs cover [the checks](https://docs.actual.ai/concepts/plan-and-change-checks), [overrides](https://docs.actual.ai/guides/overrides), [rule briefing](https://docs.actual.ai/guides/rule-briefs), [settings](https://docs.actual.ai/plugin/settings) and [troubleshooting](https://docs.actual.ai/resources/troubleshooting). The `adr-draft` skill creates, changes or removes one ADR with you, and `adr-bootstrap` proposes a set from the code, your ADR files and, if you agree, your past sessions in the repository, then creates the ones you pick through `adr-draft`. Signed out, each is an accepted file in `docs/adr/` that the checks enforce at once, and signed in, a decision in Actual AI, accepted or a draft as you choose ([Write and draft decisions](https://docs.actual.ai/guides/write-and-draft-decisions)). The `actual` skill still runs adr-bot and the Advisor when you ask for them: [Context files with adr-bot](https://docs.actual.ai/guides/context-files-with-adr-bot) and [Ask the Advisor](https://docs.actual.ai/guides/ask-the-advisor).
 
 ## License
 
