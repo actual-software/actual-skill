@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.5] - 2026-12-02
+
+### Changed
+- The plugin now needs actual 0.19.2 or later, the first release that updates a bun or pnpm install itself. In a repository with rule files, an older CLI is blocked with the command for how it was installed, such as `pnpm add -g '@actualai/actual@>=0.19.2'` or `bun add -g @actualai/actual@latest`, and after that one upgrade the CLI keeps itself current. When a session starts with a CLI older than the plugin needs, the plugin first clears what the CLI's update check remembers, its registry answer and today's tries, so a Homebrew, npm or downloaded 0.19.0 or 0.19.1 that would have waited up to a day for its next check upgrades as the session starts and isn't blocked. Prompts don't retry it. Plugin version 3.5.5. See [Install the plugin](https://docs.actual.ai/install-plugin#requirements) and [When the plugin blocks](https://docs.actual.ai/plugin/hooks#when-the-plugin-blocks)
+
 ## [3.5.4] - 2026-12-02
 
 ### Changed

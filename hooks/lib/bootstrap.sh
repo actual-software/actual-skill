@@ -273,7 +273,11 @@ have_actual() {
   command -v actual >/dev/null 2>&1
 }
 
-# The oldest CLI release this plugin supports. 0.19.1 is the first whose
+# The oldest CLI release this plugin supports. 0.19.2 is the first that
+# upgrades a bun or pnpm install itself (`actual self-update`, and the
+# `actual update --auto` preflight.sh runs). Below it the block names the bun
+# or pnpm command (upgrade_advice), and after that one upgrade the CLI keeps
+# itself current. 0.19.1 is the first whose
 # `check-override --list-blocking` gives the override dialog each rule's
 # decision and place (`rules`, `question`) and whose session summary names the
 # latest check (`last_check`), which the transcript rows read. 0.19.0 is the
@@ -283,7 +287,7 @@ have_actual() {
 # requirement on docs.actual.ai's Install the plugin page. Below it, in a
 # repository with rules, the hooks block
 # (cli_block_message).
-MIN_CLI_VERSION=0.19.1
+MIN_CLI_VERSION=0.19.2
 
 # Seconds each `actual --version` a hook makes may take: the budget the mod
 # gives each of its own spawns (SPAWN_TIMEOUT_MS in register.js).
@@ -429,7 +433,8 @@ store_cli_verdict() {
 }
 
 # cli_version through the cache above. $1 = refresh skips the read and rewrites
-# the entry. Same output and statuses as cli_version.
+# the entry; $1 = cached reads only the entry and fails without one, spawning
+# nothing. Same output and statuses as cli_version.
 installed_cli_version() {
   local file="" bin cached="" out status re='^[0-9]+\.[0-9]+\.[0-9]+$'
   file=$(cli_cache_file version) || file=""
@@ -445,6 +450,7 @@ installed_cli_version() {
       fi
     fi
   fi
+  [ "${1:-}" = cached ] && return 1
   out=$(cli_version)
   status=$?
   [ "$status" -eq 0 ] || return "$status"
@@ -892,18 +898,44 @@ OFF_SWITCH_ADVICE='To work here without Actual for now, start your agent with AC
 # on <config dir>/self-update.lock, held while npm or Homebrew runs). Needs
 # perl, which macOS and Linux ship; without it this is false.
 cli_upgrade_in_progress() {
-  local dir lock
-  # The config directory, found in the order actual-cli's config::paths::config_dir uses.
-  if [ -n "${ACTUAL_CONFIG:-}" ]; then
-    dir=${ACTUAL_CONFIG%/*}
-  else
-    dir=${ACTUAL_CONFIG_DIR:-${HOME:-}/.actualai/actual}
-  fi
-  lock="${dir}/self-update.lock"
+  local lock
+  lock="$(cli_config_dir)/self-update.lock"
   [ -f "$lock" ] && command -v perl >/dev/null 2>&1 || return 1
   # Only EWOULDBLOCK means held: another error (an NFS home, where an
   # exclusive lock needs a file open for writing, say) is not an update.
   perl -MFcntl=:flock -e 'open(my $f, "+<", $ARGV[0]) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 1 : ($!{EWOULDBLOCK} ? 0 : 1))' "$lock" 2>/dev/null
+}
+
+# The CLI's config directory, found in the order actual-cli's
+# config::paths::config_dir uses.
+cli_config_dir() {
+  if [ -n "${ACTUAL_CONFIG:-}" ]; then
+    printf '%s' "${ACTUAL_CONFIG%/*}"
+  else
+    printf '%s' "${ACTUAL_CONFIG_DIR:-${HOME:-}/.actualai/actual}"
+  fi
+}
+
+# For a CLI older than MIN_CLI_VERSION, as a session starts: forget what its
+# update check remembers, so the `actual update --auto` that preflight.sh runs
+# next asks the registry and tries the upgrade now. 0.19.0 and 0.19.1 trust a
+# registry answer for a day (update-check.yaml) and try each release once a day
+# (cli-<version>.stamp), so without this a release out since their last lookup
+# waits up to a day, and the hooks block until then. Both are only a cache:
+# the next lookup writes them again. Nothing is removed for a CLI the cached
+# version says is new enough. Only the cache is read, so this spawns nothing
+# and a CLI that hangs costs no more time here: with no cached version (the
+# first session after the binary changed) both are removed, and a cache from
+# before an upgrade that kept the binary's mtime can only name an older
+# version. Either costs one registry lookup.
+forget_update_check_if_too_old() {
+  local cur dir
+  if cur=$(installed_cli_version cached); then
+    version_older_than "$cur" "$MIN_CLI_VERSION" || return 0
+  fi
+  dir=$(cli_config_dir)
+  rm -f "${dir}/update-check.yaml" "${dir}"/cli-*.stamp 2>/dev/null
+  return 0
 }
 
 # How to install the CLI, as a sentence without its full stop.

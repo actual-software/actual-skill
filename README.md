@@ -36,7 +36,7 @@ Documentation for the Actual.AI Plugin and the Actual CLI can be found at [docs.
 
 ### 1. Install the actual CLI
 
-The CLI runs the checks, and the plugin does nothing without it, so installing the plugin includes installing the CLI. The plugin needs version 0.19.1 or later.
+The CLI runs the checks, and the plugin does nothing without it, so installing the plugin includes installing the CLI. The plugin needs version 0.19.2 or later.
 
 ```bash
 npm install -g @actualai/actual@latest
