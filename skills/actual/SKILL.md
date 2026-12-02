@@ -197,7 +197,7 @@ Signed out, `publish` sets a file's status to accepted once it passes the save c
 
 Signed in, `publish` makes a draft govern and `unpublish` moves an active decision back to draft. `delete` archives an active decision or a draft, as Delete does in the web app, and `restore` returns an archived one to the list it came from; nothing deletes permanently. `accept` and `reject` act on a suggestion, either a new decision or a suggested change to an active one, and `reject` needs `--reason`, up to 10,000 characters. Each command reads the decision's state first and sends nothing when the state doesn't allow the change (exit `3`). A grouped draft can't be published yet, and a grouped decision can't be restored yet. The next `actual adr refresh` brings the repository's rule files in step with the change, and Actual AI's sync pull request writes the same files. `--json`: `success` and `adr_id`, plus `reason_saved` on `reject`.
 
-Exit codes for every `adr` command: `1` a check failed (the save check, a `--policy` or `--level` value that doesn't parse, a blank `update --title` or policy statement, Actual AI's refusal of the content, `adr check`, or `create`'s duplicate refusal), `2` signed out, a command or flag the pathway can't take (such as `create --file`, `create --status draft` or `unpublish` signed out), no access to the decision, no connected repository could be chosen, or a value refused while the command line is read (such as a blank `--reason`), `3` Actual AI unreachable or another API error, no decision with that id, a change the decision's state doesn't allow (such as `update` on a file it can't write back whole), or a `create` whose outcome is unknown, and `5` a local file couldn't be read or written. `references/error-catalog.md` gives each error's message and fix. The CLI's [ADR command reference](https://github.com/actual-software/actual-cli/blob/main/docs/ADR_COMMANDS.md) has the rest.
+Exit codes for every `adr` command: `1` a check failed (the save check, a `--policy` or `--level` value that doesn't parse, a blank `update --title` or policy statement, Actual AI's refusal of the content, `adr check`, or `create`'s duplicate refusal), `2` signed out, a command or flag the pathway can't take (such as `create --file`, `create --status draft` or `unpublish` signed out), no access to the decision, no connected repository could be chosen, or a value refused while the command line is read (such as a blank `--reason`), `3` Actual AI unreachable or another API error, no decision with that id, a change the decision's state doesn't allow (such as `update` on a file it can't write back whole), or a `create` whose outcome is unknown, and `5` a local file couldn't be read or written. `references/error-catalog.md` gives each error's message and fix. The CLI's [ADR command reference](https://docs.actual.ai/cli/adr) has the rest.
 
 ## Plan- and Implementation-Stage Governance (Claude Code and Codex hooks)
 
@@ -886,7 +886,7 @@ Never normalize a `synced` or `synced-edited` decision, since Actual AI's sync o
 
 ## adr-bot and the Advisor (on request)
 
-Run `actual adr-bot` only when the user asks for it, or for ADR guidance written into `CLAUDE.md`, `AGENTS.md` or Cursor rules, and `actual advisor` only when the user asks for the Advisor. Neither is part of governance. Their full reference is in the actual-cli docs: https://github.com/actual-software/actual-cli/blob/main/docs/ADR_BOT_AND_ADVISOR.md. The adr-bot workflow follows in Non-Interactive Environments, Sync Quick Reference and Operational Workflow: Running Sync, with its files in Output Formats.
+Run `actual adr-bot` only when the user asks for it, or for ADR guidance written into `CLAUDE.md`, `AGENTS.md` or Cursor rules, and `actual advisor` only when the user asks for the Advisor. Neither is part of governance. Their full reference is at docs.actual.ai: https://docs.actual.ai/guides/context-files-with-adr-bot and https://docs.actual.ai/guides/ask-the-advisor, with each command's flags at https://docs.actual.ai/cli/adr-bot and https://docs.actual.ai/cli/advisor. The adr-bot workflow follows in Non-Interactive Environments, Sync Quick Reference and Operational Workflow: Running Sync, with its files in Output Formats.
 
 **Endpoint config** — `advisor` reads `--api-url <url>`, then `ACTUAL_API_URL`, then defaults to `https://api-service.api.prod.actual.ai`.
 
@@ -1129,10 +1129,10 @@ Load these only when you need deeper detail on a specific topic:
 
 ## Additional Resources
 
-For anything not covered by this skill or its reference files, fetch the CLI documentation:
+For anything not covered by this skill or its reference files, fetch the documentation at docs.actual.ai, where each page also serves its markdown at its address with `.md` added:
 
-- **Getting Started**: https://github.com/actual-software/actual-cli/blob/main/docs/GETTING_STARTED.md — installation, runners, the full command list, config keys and environment variable overrides
-- **Actual.AI Plugin in depth**: https://github.com/actual-software/actual-cli/blob/main/docs/HOW_IT_WORKS.md — the checks and `check-override`, `rules`, sign-in and troubleshooting, each with a Direct CLI section
-- **ADR commands**: https://github.com/actual-software/actual-cli/blob/main/docs/ADR_COMMANDS.md — writing and checking decisions with `actual adr`, and managing them in Actual AI
+- **CLI install and configuration**: https://docs.actual.ai/install-cli, https://docs.actual.ai/cli/overview, https://docs.actual.ai/cli/runners, https://docs.actual.ai/cli/configuration-keys and https://docs.actual.ai/cli/environment-variables — installation, the full command list, runners, config keys and environment variable overrides
+- **Actual.AI Plugin in depth**: https://docs.actual.ai/concepts/how-it-works, https://docs.actual.ai/concepts/plan-and-change-checks, https://docs.actual.ai/guides/overrides, https://docs.actual.ai/cli/rules, https://docs.actual.ai/sign-in and https://docs.actual.ai/resources/troubleshooting — the checks and `check-override`, `rules`, sign-in and troubleshooting
+- **ADR commands**: https://docs.actual.ai/cli/adr — writing and checking decisions with `actual adr`, and managing them in Actual AI
 - **docs.actual.ai index**: https://docs.actual.ai/llms.txt — one line per page of the docs for released versions, each linking the page's markdown
-- **adr-bot and the Advisor**: https://github.com/actual-software/actual-cli/blob/main/docs/ADR_BOT_AND_ADVISOR.md — their full reference
+- **adr-bot and the Advisor**: https://docs.actual.ai/guides/context-files-with-adr-bot and https://docs.actual.ai/guides/ask-the-advisor — their full reference
