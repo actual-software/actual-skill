@@ -756,10 +756,10 @@ EOF
   fi
   case "$recommends" in
     bootstrap)
-      text="${text}\\n\\n$(json_escape "The adr-bootstrap skill it names drafts a first set of ADRs for this repository. Ask the user once, at the end of your next reply, whether they want it, and start it only if they say yes. After a no, don't offer it again this session.")"
+      text="${text}\\n\\n$(json_escape "The adr-bootstrap skill it names sets up this repository's ADRs: it converts any it finds in another ADR tool's folder after one question, then asks whether to draft a first set for what they don't cover. Ask the user once, at the end of your next reply, whether they want it, and start it only if they say yes. After a no, don't offer it again this session.")"
       ;;
     normalize)
-      text="${text}\\n\\n$(json_escape "The files it lists are ADRs in another format, which no check reads yet. Offer once, at the end of your next reply, to convert them with actual adr normalize: run it with --all --dry-run first and show the user what it would write, and write only on their yes. Don't offer the adr-bootstrap skill for them: it would draft them again beside the originals. Once they're converted, adr-bootstrap can draft what they don't cover. After a no, don't offer it again this session.")"
+      text="${text}\\n\\n$(json_escape "The files it lists are ADRs in another format, which no check reads yet. Offer once, at the end of your next reply, to convert them with the adr-bootstrap skill, and start it only if they say yes. It converts the ones the CLI reads on its own after one question, goes through the rest with the user, then asks whether to draft ADRs for what they don't cover, so it never drafts these files again beside the originals. After a no, don't offer it again this session.")"
       ;;
   esac
   printf '%s' "${text}\\n\\n$(json_escape "Pass this on to the user in your next reply, briefly and in your own words, then carry on with what they asked. Don't edit docs/adr/ or .actual/rules/ because of it unless they ask you to.")"

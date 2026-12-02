@@ -7,10 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [3.2.2] - 2026-12-02
+## [3.5.1] - 2026-12-02
 
 ### Fixed
-- When the actual CLI is older than the plugin needs, or installed but doesn't run, the message names the command for how you installed it: Homebrew, npm, bun (`bun add -g @actualai/actual@latest`) or pnpm (`pnpm add -g '@actualai/actual@>=0.19.1'`, so a minimum release age can't pick an older release). Before, it named Homebrew's and npm's commands, and npm's installs a second copy beside a bun or pnpm one. Anything it can't tell keeps naming both. Plugin version 3.2.2. See [Hooks](https://docs.actual.ai/plugin/hooks#when-the-plugin-blocks)
+- When the actual CLI is older than the plugin needs, or installed but doesn't run, the message names the command for how you installed it: Homebrew, npm, bun (`bun add -g @actualai/actual@latest`) or pnpm (`pnpm add -g '@actualai/actual@>=0.19.1'`, so a minimum release age can't pick an older release). Before, it named Homebrew's and npm's commands, and npm's installs a second copy beside a bun or pnpm one. Anything it can't tell keeps naming both. Plugin version 3.5.1. See [Hooks](https://docs.actual.ai/plugin/hooks#when-the-plugin-blocks)
+
+## [3.5.0] - 2026-12-02
+
+### Changed
+- adr-bootstrap's survey for the decisions your ADRs don't cover, its third step, also reads `.claude/rules/`, beside the code, its history and your coding-agent sessions. A rule there that states an architectural or cross-cutting decision no ADR covers becomes a draft that names the file it came from; adr-bot's copies of its own ADRs, and rules about how your agent works, are left out. Once the drafts you pick are created as accepted ADRs, it offers to remove the rules they now carry from `.claude/rules/`, so Claude Code doesn't keep loading a second copy that won't change with the ADR; a rule whose ADR is a draft stays. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap)
+- When adr-draft deletes an ADR, it names any copy of it under `.claude/rules/`, such as the one adr-bot wrote, which `actual adr delete` doesn't touch, and asks in the same question whether to remove that too. See [adr-draft](https://docs.actual.ai/plugin/skills/adr-draft)
+- When you ask the actual skill to convert adr-bot's ADRs with `actual adr normalize --legacy`, it offers, once each is converted as accepted, to remove its `.claude/rules/` copy, which would repeat it. See [The actual skill](https://docs.actual.ai/plugin/skills/actual)
+
+## [3.4.0] - 2026-12-02
+
+### Changed
+- adr-bootstrap sets up the ADRs a repository already has before it drafts new ones, in three steps. First it looks in `docs/adr/` and in the folders other ADR tools use (adr-tools' `doc/adr/` or the folder `.adr-dir` names, MADR's `docs/decisions/`, log4brains' `adrFolder`, Backstage's `backstage.io/adr-location`, and `docs/adrs/`, `docs/architecture/decisions/`, `architecture/decisions/`, `adr/` and `decisions/`), and asks once whether to convert every ADR the CLI reads on its own. On a yes it moves the ones outside `docs/adr/` there with `git mv`, points the tool's setting at `docs/adr/`, and runs `actual adr normalize`, whose own model writes the policies of a decision written as prose. Next it goes through the ADRs that still have questions with you. Last, whatever happened before, it asks whether to draft ADRs for what they don't cover. Plugin version 3.4.0. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap)
+- When the session-start refresh finds ADRs in another format and no decision governing the repository, your agent offers adr-bootstrap, which converts them before it drafts anything, and the `actual` skill answers that recommendation the same way. It used to offer `actual adr normalize` alone and keep adr-bootstrap out. Each offer is still made once a session and starts only on a yes. See [Hooks](https://docs.actual.ai/plugin/hooks)
+- adr-bootstrap no longer has you read and tick every draft. It lists each in one line (title, MUST and SHOULD counts, scope) and asks once: Accept all (recommended), Review one by one (Accept, Edit or Skip, with the full text only there), or Choose some. Past about 15 drafts it groups them by area and asks per group, and for 100 or more, or whenever you'd rather choose in your editor, it writes a review file under `docs/adr/drafts/` with a `keep` column and creates what you keep. The review only adds files there, each marked so `normalize` leaves it alone, and removes only the ones it lists; a later run offers to finish or remove a review left unfinished. Converting many files with `normalize` asks a question shared by many files once, grouped the same way, instead of once per file. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap#your-picks)
+- adr-bootstrap no longer caps its foundation set at ten ADRs. It drafts one for every decision in scope that warrants an ADR, ranked by how much code each governs, and a large set is answered as the line above describes: Accept all, group by group, or in a review file. A pattern the code follows only in part is drafted only when it's clear which way the code is going, and is otherwise named in the report as undecided. See [adr-bootstrap](https://docs.actual.ai/plugin/skills/adr-bootstrap)
 
 ## [3.2.1] - 2026-12-02
 
