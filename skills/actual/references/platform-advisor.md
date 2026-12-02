@@ -169,7 +169,8 @@ actual advisor --repo auto
 ```
 
 For those newer builds, an explicit choice is remembered; without one, Advisor
-matches the working tree's `origin` to a connected repository and falls back to
+matches the working tree to its repository in Actual AI (as `actual repo show`
+reports it) and falls back to
 organization scope when no unique match exists. `none` pins organization scope,
 while `auto` clears the pin. A repository literally named `none` or `auto` must
 use `owner/name` or its UUID.

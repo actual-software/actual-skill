@@ -27,7 +27,7 @@ Complete catalog of all error types in the actual CLI. Load this when troublesho
 | NoRunnerAvailable | 2 | Auth/Setup | Install a runner or set an API key — none of the candidates for the given model were usable |
 | NotLoggedIn | 2 | Auth/Setup | Run `actual login` (Actual AI platform sign-in; distinct from runner auth) |
 | AdrAccessDenied | 2 | Auth/Setup | Run `actual login` again, or ask an admin for a role that can change decisions |
-| AdrRepoRequired | 2 | Auth/Setup | Run it in a connected repository's checkout, or pass `--repo owner/name` |
+| AdrRepoRequired | 2 | Auth/Setup | `actual repo show` says why; `actual repo link <id \| owner/name>` or `--repo owner/name` picks one |
 | AdrPathway | 2 | Auth/Setup | Leave out the command or flag the pathway can't take, or sign in with `actual login` |
 | CreditBalanceTooLow | 3 | Billing/API | Add credits to your account |
 | ApiError | 3 | Billing/API | Check API URL, network, credentials |
@@ -270,13 +270,13 @@ A token that has merely expired is refreshed transparently by `advisor`; `NotLog
 
 ### AdrRepoRequired
 
-**Cause**: A signed-in `actual adr create` needs a connected repository and couldn't tell which one from the checkout.
+**Cause**: A signed-in `actual adr create` needs the checkout's repository in Actual AI and couldn't tell which one it is, for example because its first commit matches two repositories (an original and its fork) and no remote or `.actual/repo.json` picks one. The CLI adds a repository that isn't in Actual AI yet by itself, so this isn't a request to connect anything.
 
-**Display**: "Couldn't tell which connected repository the decision belongs to: <reason>." (`create --all` says "the decisions belong to")
+**Display**: "Couldn't tell which repository in Actual AI the decision belongs to: <reason>." (`create --all` says "the decisions belong to")
 
-**Hint**: `Run it in a connected repository's checkout, or pass --repo owner/name`
+**Hint**: `Run \`actual repo add\` in the repository's checkout, or pass --repo owner/name`
 
-**Fix**: Run the command in the checkout of a repository connected to Actual AI, or ask the user which repository to pass as `--repo owner/name`.
+**Fix**: Run `actual repo show` to see what the checkout matched. Ask the user which repository it is, then pass it as `--repo owner/name`, or, with their yes, run `actual repo link <id | owner/name>`, which writes `.actual/repo.json` for them to commit.
 
 ### AdrPathway
 

@@ -1,0 +1,14 @@
+{
+  "mode": "signed-in",
+  "written": [
+    ".actual/rules/2f1c9a7e-0001-use-postgres.md",
+    ".actual/rules/2f1c9a7e-0002-api-calls-through-http-client.md"
+  ],
+  "rewritten": [],
+  "removed": [],
+  "kept": false,
+  "unnormalized": [],
+  "unnormalized_changed": false,
+  "message": "Added acme/api to Acme. Its decisions are now shared with your team: https://app.actual.ai/decisions/6b0f6a52-3c1e-4d7a-9a51-1f0e2d7c8b90. To undo, an admin can remove it in Settings → Repositories.",
+  "problems": []
+}

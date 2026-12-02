@@ -273,7 +273,10 @@ have_actual() {
   command -v actual >/dev/null 2>&1
 }
 
-# The oldest CLI release this plugin supports. 0.19.2 is the first that
+# The oldest CLI release this plugin supports. 0.20.0 is the first whose
+# `adr refresh` adds a signed-in checkout with decisions to Actual AI by itself
+# and reports it ("Added …"), or reports that it isn't there yet with
+# `actual repo add`, which the session start relays. 0.19.2 is the first that
 # upgrades a bun or pnpm install itself (`actual self-update`, and the
 # `actual update --auto` preflight.sh runs). Below it the block names the bun
 # or pnpm command (upgrade_advice), and after that one upgrade the CLI keeps
@@ -287,7 +290,7 @@ have_actual() {
 # requirement on docs.actual.ai's Install the plugin page. Below it, in a
 # repository with rules, the hooks block
 # (cli_block_message).
-MIN_CLI_VERSION=0.19.2
+MIN_CLI_VERSION=0.20.0
 
 # Seconds each `actual --version` a hook makes may take: the budget the mod
 # gives each of its own spawns (SPAWN_TIMEOUT_MS in register.js).
@@ -464,10 +467,15 @@ installed_cli_version() {
 # reads rule files that are in step: signed out the CLI rewrites .actual/rules/
 # from the accepted, normalized files in docs/adr/, and signed in from the
 # repository's decisions in Actual AI, keeping the last good copy when the API is
-# slow. A repository whose docs/adr/ holds decisions and no rule files is
-# governed from its first hook call. `rules brief`, `plan-check` and
-# `impl-check` never refresh by themselves, so a check run directly, as a review
-# does, still judges the rule files committed at its head.
+# slow. Signed in, outside CI, a checkout with decisions that its organization
+# doesn't have yet is added to Actual AI by the refresh itself, without asking:
+# its `message` then starts "Added", says how to undo it, and is relayed once
+# like any news. When that add fails or is refused, or CI is set, the rules
+# come from docs/adr/ and a problem names `actual repo add` or `actual login`. A repository whose docs/adr/
+# holds decisions and no rule files is governed from its first hook call.
+# `rules brief`, `plan-check` and `impl-check` never refresh by themselves, so a
+# check run directly, as a review does, still judges the rule files committed at
+# its head.
 #
 # The CLI exits 0 whatever happens once its arguments parse, and prints a JSON
 # report whose `message` is set only when a person should hear something
@@ -740,12 +748,18 @@ adr_refresh_news() {
   done
 
   if [ "$with_problems" = problems ] && [ "$ADR_REFRESH_STATE" = ran ]; then
-    # Only what the person can act on: a sign-in to redo, a repository that
-    # isn't connected. A slow Actual AI or a renewal in the background mends
-    # itself, and the rule files stay as they were meanwhile.
+    # Only what the person can act on. From 0.20.0 every such problem names
+    # its fix, `actual login` (a sign-in refused, an organization left) or
+    # `actual repo add` (a repository not in Actual AI yet, removed by an
+    # admin, or named like another on a different host; `actual repo link` or
+    # `actual repo add --separate` when two repositories share its first
+    # commit), and the rule files then come from docs/adr/. 'No connected
+    # repository' is the older CLIs'. The CLI's own add is `message` news
+    # above. A slow Actual AI or a renewal in the background mends itself, and
+    # the rule files stay as they were meanwhile.
     while IFS= read -r item; do
       case "$item" in
-        *'`actual login`'*|'No connected repository'*) problems="${problems}\\n- ${item}" ;;
+        *'`actual login`'*|*'`actual repo '*|'No connected repository'*) problems="${problems}\\n- ${item}" ;;
       esac
     done <<EOF
 $(json_string_array_items "$ADR_REFRESH_REPORT" problems)
@@ -1060,10 +1074,11 @@ docs_adr_without_rules_notice() {
       cat <<EOF
 ${lead}
 Signed out, a file gets a rule file once it is accepted and \`actual adr check\`
-passes it, and that check names what each file still needs; signed in, rule
-files come from this repository's decisions in Actual AI instead. Mention this
-to the user once, at a natural pause, and change none of those files without
-their yes.
+passes it, and that check names what each file still needs. Signed in, the
+CLI adds this repository to Actual AI by itself if it isn't there yet and
+shares those decisions with the user's team, and the checks then follow them;
+nobody needs to connect anything. Mention this to the user once, at a natural pause, and change none of
+those files without their yes.
 EOF
       if [ "$state" = off ]; then
         cat <<'EOF'

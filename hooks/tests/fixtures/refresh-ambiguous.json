@@ -1,0 +1,14 @@
+{
+  "mode": "signed-in",
+  "written": [],
+  "rewritten": [],
+  "removed": [],
+  "kept": false,
+  "unnormalized": [],
+  "unnormalized_changed": false,
+  "message": null,
+  "problems": [
+    "Actual AI didn't answer within 1000 ms, so the rule files were left as they are.",
+    "This checkout's first commit matches acme/api and alice/api. Run `actual repo link <owner/name>` to pick one, or `actual repo add --separate` to give this checkout its own. Until then, rule files follow the files under docs/adr/."
+  ]
+}

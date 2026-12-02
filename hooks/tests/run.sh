@@ -252,8 +252,8 @@ gate_expect() {
 # (a refusal is the CLI's own line, which names the plugin's version).
 GATE_CASES="missing|NO_CLI=1|${GATE_MISSING}|${GATE_MISSING}
 cannot run|ACTUAL_TEST_MODE=cannot-run|${GATE_BROKEN}|${GATE_BROKEN}
-too old|ACTUAL_TEST_VERSION=0.18.0|This Actual plugin needs actual 0.19.2 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.|This Actual plugin needs actual 0.19.2 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.
-CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.2|actual 0.19.2 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.|actual 0.19.2 is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again.
+too old|ACTUAL_TEST_VERSION=0.18.0|This Actual plugin needs actual 0.20.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.|This Actual plugin needs actual 0.20.0 or newer (you have 0.18.0). Upgrade it the way you installed it, with \"brew update && brew upgrade actual-software/actual/actual\" or \"npm install -g @actualai/actual@latest\", then try again. To work here without Actual for now, start your agent with ACTUAL_HOOKS=off.
+CLI refused itself (exit 78)|ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.20.0|actual 0.20.0 is no longer supported (minimum 0.21.0). Run \"actual self-update\", then try again.|actual 0.20.0 is no longer supported (minimum 0.21.0). Run \"actual self-update\", then try again.
 CLI refused the plugin (exit 78)|ACTUAL_TEST_REFUSE=plugin|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code.|Your Actual plugin ${GATE_PLUGIN_VERSION} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code."
 
 while IFS='|' read -r cond envs msg_claude msg_codex; do
@@ -280,8 +280,8 @@ while IFS='|' read -r cond envs msg_claude msg_codex; do
 done <<<"$GATE_CASES"
 
 # A warning the CLI logs before its refusal is not part of the message.
-gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.19.2 ACTUAL_TEST_REFUSE_WARN=1 >/dev/null
-want=$(gate_expect 'actual 0.19.2 is no longer supported (minimum 0.20.0). Run "actual self-update", then try again.' UserPromptSubmit)
+gate_run claude turn-start.sh userpromptsubmit-turn.json "$REPO_WITH_RULES" ACTUAL_TEST_REFUSE=cli ACTUAL_TEST_VERSION=0.20.0 ACTUAL_TEST_REFUSE_WARN=1 >/dev/null
+want=$(gate_expect 'actual 0.20.0 is no longer supported (minimum 0.21.0). Run "actual self-update", then try again.' UserPromptSubmit)
 [ "$(gate_shape)" = "$want" ] && pass "exit 78 after a logged warning: only the refusal line is shown" \
   || fail "exit 78 after a logged warning" "got=[$(gate_shape)]"
 
@@ -324,9 +324,9 @@ for off in ACTUAL_RULES_BRIEF_WRITES=off CLAUDE_PLUGIN_OPTION_BRIEFWRITES=false 
 done
 
 # Controls: none of these is a version block, on any hook.
-GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.19.2
-codex|at the minimum|ACTUAL_TEST_VERSION=0.19.2
-claude|a pre-release of the minimum|ACTUAL_TEST_VERSION=0.19.2-rc.1
+GATE_CONTROLS="claude|at the minimum|ACTUAL_TEST_VERSION=0.20.0
+codex|at the minimum|ACTUAL_TEST_VERSION=0.20.0
+claude|a pre-release of the minimum|ACTUAL_TEST_VERSION=0.20.0-rc.1
 claude|an unreadable version|ACTUAL_TEST_VERSION=unreadable
 claude|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error
 codex|an ordinary CLI failure (exit 3)|ACTUAL_TEST_MODE=service-error"
@@ -514,15 +514,15 @@ stale_seed() { # fresh-today update state, as 0.19.1 writes it
   date -u +%FT%TZ > "${STALE_CFG}/plugin-update-claude.stamp"
 }
 stale_left() { ( cd "$STALE_CFG" && ls | tr '\n' ' ' ); }
-STALE_ENV=(ACTUAL_CONFIG_DIR="$STALE_CFG" ACTUAL_TEST_VERSION_FILE="${WORK}/stale-version" ACTUAL_TEST_UPGRADE_TO=0.19.2)
+STALE_ENV=(ACTUAL_CONFIG_DIR="$STALE_CFG" ACTUAL_TEST_VERSION_FILE="${WORK}/stale-version" ACTUAL_TEST_UPGRADE_TO=0.20.0)
 for host in claude codex; do
   fixture=sessionstart-startup.json prompt=userpromptsubmit-turn.json
   [ "$host" = codex ] && fixture=codex-sessionstart-startup.json prompt=codex-userpromptsubmit-turn.json
   stale_seed
   gate_run "$host" preflight.sh "$fixture" "$REPO_WITH_RULES" "${STALE_ENV[@]}" ACTUAL_TEST_VERSION=0.19.1 >/dev/null
   shape=$(gate_shape)
-  [ "$shape" = context ] && [ "$(cat "${WORK}/stale-version" 2>/dev/null)" = 0.19.2 ] \
-    && [ "$(stale_left)" = "cli-0.19.2.stamp plugin-update-claude.stamp " ] \
+  [ "$shape" = context ] && [ "$(cat "${WORK}/stale-version" 2>/dev/null)" = 0.20.0 ] \
+    && [ "$(stale_left)" = "cli-0.20.0.stamp plugin-update-claude.stamp " ] \
     && pass "${host}: a too-old CLI with a fresh update check upgrades as the session starts, unblocked" \
     || fail "${host}: the stale update check wasn't forgotten" "shape=${shape} left=$(stale_left) version=$(cat "${WORK}/stale-version" 2>/dev/null)"
 done
@@ -603,7 +603,7 @@ first=$(gate_shape)
 ( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.7.9 bash "${HOOKS_DIR}/rules-brief.sh" < "${RESOLVED}/pretooluse-edit-governed.json" > "${WORK}/out" )
 edit=$(gate_shape)
 version_calls=$(grep -c '^--version$' "${WORK}/gate-calls")
-( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.19.2 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
+( cd "$REPO_WITH_RULES" && env "${run_env[@]}" ACTUAL_TEST_VERSION=0.20.0 bash "${HOOKS_DIR}/turn-start.sh" < "${RESOLVED}/userpromptsubmit-turn.json" > "${WORK}/out" )
 upgraded=$(gate_shape)
 if [ "${first%% *}" = block ] && [ "${edit%% *}" = deny ] && [ "$version_calls" = 1 ] && [ "$upgraded" = none ]; then
   pass "the version is read once per prompt and cached for the edit; an upgrade unblocks the next prompt"
@@ -3064,7 +3064,7 @@ for hook in turn-start preflight; do
   KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$blocked" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=news ACTUAL_TEST_VERSION=0.7.0 >/dev/null
   blocked_out=$(cat "${WORK}/out")
   KEEP_CACHE=1 run_hook "${HOOKS_DIR}/${hook}.sh" "$next" "$REPO_WITH_RULES" >/dev/null
-  if printf '%s' "$blocked_out" | grep -qF "needs actual 0.19.2 or newer" \
+  if printf '%s' "$blocked_out" | grep -qF "needs actual 0.20.0 or newer" \
      && ! printf '%s' "$blocked_out" | grep -q "wrote 1 rule file" \
      && [ "$(grep -o 'wrote 1 rule file' "${WORK}/out" | wc -l | tr -d ' ')" = 1 ]; then
     pass "${hook}: a version block keeps the refresh's news, and the next ${hook} hands it on once"
@@ -3154,6 +3154,61 @@ if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF -- "- Actual AI turned down yo
 else
   fail "session start must relay only the problems a person can act on" "status=$st ctx=$ctx"
 fi
+# 0.20.0 adds a signed-in checkout with decisions by itself: the "Added …"
+# message is news, handed on once with its undo, the arrow intact.
+ADDED='Added acme/api to Acme. Its decisions are now shared with your team: https://app.actual.ai/decisions/6b0f6a52-3c1e-4d7a-9a51-1f0e2d7c8b90. To undo, an admin can remove it in Settings → Repositories.'
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=added)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "has news for the user:" \
+   && printf '%s' "$ctx" | grep -qxF "$ADDED" \
+   && printf '%s' "$ctx" | grep -q "Pass this on to the user in your next reply"; then
+  pass "session start relays the CLI's automatic add, with how to undo it"
+else
+  fail "session start lost the automatic add" "status=$st ctx=$ctx"
+fi
+# When the add fails or CI is set, the problem naming `actual repo add` is
+# relayed word for word, and the slow API beside it is not.
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=not-added)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qxF -- '- This repository isn'"'"'t in Actual AI yet. Run `actual repo add` to share its decisions with your team.' \
+   && ! printf '%s' "$ctx" | grep -qF -- "didn't answer within"; then
+  pass "session start relays that the repository isn't in Actual AI yet, and not the slow API"
+else
+  fail "session start must relay the actual repo add problem alone" "status=$st ctx=$ctx"
+fi
+# Every other problem text 0.20.0 can report names `actual repo add` or
+# `actual login`, and each is relayed word for word, without the slow API.
+while IFS='|' read -r mode want; do
+  st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH="$mode")
+  ctx=$(session_context)
+  if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qxF -- "- ${want}" \
+     && ! printf '%s' "$ctx" | grep -qF -- "didn't answer within"; then
+    pass "session start relays the ${mode} problem, and not the slow API"
+  else
+    fail "session start must relay the ${mode} problem alone" "status=$st ctx=$ctx"
+  fi
+done <<'EOF'
+removed|An admin removed this repository from Acme. Run `actual repo add` to add it again.
+name-taken|acme/api is already in Acme on another host. Run `actual repo add` for details.
+refused|Actual AI refused this sign-in. Run `actual login` to sign in again.
+not-member|You're not a member of Acme anymore. Run `actual login` to sign in to an organization you belong to.
+role|Your role in Acme can't add repositories. Ask an admin to run `actual repo add` here, or to give you a role that can edit decisions.
+ambiguous|This checkout's first commit matches acme/api and alice/api. Run `actual repo link <owner/name>` to pick one, or `actual repo add --separate` to give this checkout its own. Until then, rule files follow the files under docs/adr/.
+EOF
+# An older CLI's "No connected repository" is still relayed.
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=no-repo-legacy)
+ctx=$(session_context)
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF -- "- No connected repository to read decisions for:"; then
+  pass "session start still relays an older CLI's No connected repository"
+else
+  fail "session start dropped the older CLI's No connected repository" "status=$st ctx=$ctx"
+fi
+run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=not-added >/dev/null
+if [ ! -s "${WORK}/out" ]; then
+  pass "a prompt leaves out the actual repo add problem, which comes back on every call"
+else
+  fail "turn-start relayed the actual repo add problem" "$(cat "${WORK}/out")"
+fi
 run_hook "${HOOKS_DIR}/turn-start.sh" "$TS_PAYLOAD" "$REPO_WITH_RULES" ACTUAL_TEST_REFRESH=problems >/dev/null
 if [ ! -s "${WORK}/out" ]; then
   pass "a prompt leaves out problems, which come back on every call"
@@ -3205,7 +3260,7 @@ else
 fi
 st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.2 or newer (you have 0.16.0)." \
+if [ "$st" = 0 ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.20.0 or newer (you have 0.16.0)." \
    && printf '%s' "$ctx" | grep -qF 'npm install -g @actualai/actual@latest' && ! printf '%s' "$ctx" | grep -qE "$INTERRUPT"; then
   pass "docs/adr/, no rule files, a CLI without the refresh: the upgrade offer at a pause, naming the version"
 else
@@ -3284,7 +3339,7 @@ fi
 rm -rf "${WORK}/cache"
 st=$(run_codex "$PF" "$CX_START" "$RREPO" ACTUAL_TEST_REFRESH=old ACTUAL_TEST_VERSION=0.16.0 ACTUAL_TEST_CHANNEL=npm)
 ctx=$(session_context)
-if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.19.2" \
+if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && printf '%s' "$ctx" | grep -qF "Writing them needs actual 0.20.0" \
    && ! printf '%s' "$ctx" | grep -qE 'AskUserQuestion|Bash tool'; then
   pass "Codex docs/adr/ notice: the upgrade offer names no Claude Code tool"
 else

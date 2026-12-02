@@ -26,7 +26,7 @@ Bring a repository's ADRs under the checks in three steps:
 2. **Go through the rest with the person.** The ADRs that still have open questions, extracted and asked about in groups.
 3. **Draft ADRs for the gaps.** Whatever the first two did, ask whether to survey the repository for the decisions its ADRs don't cover yet and propose a foundation set: the conventions and constraints future code should keep to. The person picks which to create, and the adr-draft skill creates each pick.
 
-Signed out, a converted or created ADR is an accepted file in `docs/adr/` with its rule file in `.actual/rules/`, which `plan-check` and `impl-check` enforce at once. Signed in, a created one is a decision in Actual AI, accepted or a draft as the person picks. Nothing is moved, converted or created before the person answers.
+Signed out, a converted or created ADR is an accepted file in `docs/adr/` with its rule file in `.actual/rules/`, which `plan-check` and `impl-check` enforce at once. Signed in, a created one is a decision in Actual AI, accepted or a draft as the person picks. If the repository isn't in Actual AI yet, the CLI adds it by itself on the first `create` and says how to undo it, so don't ask the person to connect anything first. Nothing is moved, converted or created before the person answers.
 
 ## A recommendation from the CLI
 

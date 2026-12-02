@@ -1,0 +1,14 @@
+{
+  "mode": "signed-in",
+  "written": [],
+  "rewritten": [],
+  "removed": [],
+  "kept": false,
+  "unnormalized": [],
+  "unnormalized_changed": false,
+  "message": null,
+  "problems": [
+    "Actual AI didn't answer within 1000 ms, so the rule files were left as they are.",
+    "This repository isn't in Actual AI yet. Run `actual repo add` to share its decisions with your team."
+  ]
+}

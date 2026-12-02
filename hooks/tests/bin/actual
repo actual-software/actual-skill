@@ -181,7 +181,7 @@ if [ -n "${ACTUAL_TEST_REFUSE:-}" ]; then
       case "$ACTUAL_TEST_REFUSE" in
         silent) ;;
         plugin) echo "Your Actual plugin ${ACTUAL_PLUGIN_VERSION:-} is too old for actual 0.19.0. Run \"actual plugin update\", then restart Claude Code." >&2 ;;
-        *) echo "actual ${ACTUAL_TEST_VERSION:-0.19.0} is no longer supported (minimum 0.20.0). Run \"actual self-update\", then try again." >&2 ;;
+        *) echo "actual ${ACTUAL_TEST_VERSION:-0.19.0} is no longer supported (minimum 0.21.0). Run \"actual self-update\", then try again." >&2 ;;
       esac
       exit 78 ;;
   esac
@@ -235,6 +235,18 @@ subcommand="${1:-}"
 #   quoted         an unnormalized list whose message holds quotes, backticks
 #                  and newlines, escaped as JSON escapes them
 #   problems       message null, and two problems, as a slow API leaves
+#   added          0.20.0's automatic add: the "Added …" message, from
+#                  fixtures/refresh-added.json
+#   not-added      0.20.0, the add failed or CI is set: the problem naming
+#                  `actual repo add`, beside a slow API's, from
+#                  fixtures/refresh-not-added.json
+#   no-repo-legacy before 0.20.0: "No connected repository …", from
+#                  fixtures/refresh-no-repo-legacy.json
+#   removed / name-taken / refused / not-member / role / ambiguous  0.20.0's
+#                  other problem texts (409 repository_removed, 409
+#                  repository_name_taken, 401, 404, a role's 403, a first
+#                  commit two repositories share), each beside a slow API's, from
+#                  fixtures/refresh-<mode>.json
 #   old            0.14.0 to 0.16.0: clap's "unrecognized subcommand 'refresh'"
 #   no-adr         older still: no `adr` at all
 #   usage          a flag this CLI refuses, an exit 2 that is not the command
@@ -301,6 +313,8 @@ if [ "$subcommand" = "adr" ] && [ "${2:-}" = "refresh" ]; then
     problems)
       report '' false '' null \
         "${nl}    \"Actual AI didn't answer within ${ms} ms, so the rule files were left as they are.\",${nl}    \"Your sign-in is being renewed in the background, so the rule files were left as they are until the next refresh.\",${nl}    \"Actual AI turned down your sign-in's renewal, so the rule files were left as they are. Sign in again with \`actual login\`.\"${nl}  " ;;
+    added|not-added|no-repo-legacy|removed|name-taken|refused|not-member|role|ambiguous)
+      cat "${BASH_SOURCE[0]%/*}/../fixtures/refresh-${ACTUAL_TEST_REFRESH}.json" ;;
     old)
       printf "error: unrecognized subcommand 'refresh'\n\n  tip: a similar subcommand exists: 'restore'\n\nUsage: actual adr <COMMAND>\n\nFor more information, try '--help'.\n" >&2
       exit 2 ;;

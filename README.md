@@ -36,7 +36,7 @@ Documentation for the Actual.AI Plugin and the Actual CLI can be found at [docs.
 
 ### 1. Install the actual CLI
 
-The CLI runs the checks, and the plugin does nothing without it, so installing the plugin includes installing the CLI. The plugin needs version 0.19.2 or later.
+The CLI runs the checks, and the plugin does nothing without it, so installing the plugin includes installing the CLI. The plugin needs version 0.20.0 or later.
 
 ```bash
 npm install -g @actualai/actual@latest
@@ -84,14 +84,14 @@ In each repository, run `/actual:adr-bootstrap` in Claude Code, or ask your agen
 
 Optional:
 
-- Run `actual login` to sign in to Actual AI. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`.
+- Run `actual login` to sign in to Actual AI. The checks, `actual rules` and drafting ADRs run signed out. Signed in, new ADRs go to Actual AI instead of `docs/adr/`, and in a repository with decisions the CLI adds it to your organization and shares the decisions in `docs/adr/` with your team, then says so and how to undo it. It doesn't do this when `CI` is set. GitHub isn't needed: `actual repo show` says which repository a checkout uses, `actual repo add` adds one by hand (a fork uses the original's decisions unless you pass `--separate`), and `actual repo link <id | owner/name>` writes `.actual/repo.json`, which you commit, to point a checkout at one.
 - To add one decision later, run `actual adr create` (`new` is its alias), or `/actual:adr-draft <a decision>` to draft it with your agent:
 
   ```bash
   actual adr create "Use Postgres for storage" --policy "MUST: Services store relational data in Postgres."
   ```
 
-  Signed out, it writes the decision into `docs/adr/` as accepted, along with its rule file under `.actual/rules/`. Signed in, it saves the decision to Actual AI and writes an accepted one's rule file; the sync pull request [app.actual.ai](https://app.actual.ai) opens also writes both files. `actual rules ls` lists the rule files the checks read and marks a draft as not enforced.
+  Signed out, it writes the decision into `docs/adr/` as accepted, along with its rule file under `.actual/rules/`. Signed in, it saves the decision to Actual AI, and `actual adr refresh`, which the plugin runs for you, writes an accepted one's rule file; for a repository connected to GitHub, the sync pull request [app.actual.ai](https://app.actual.ai) opens also writes both files. `actual rules ls` lists the rule files the checks read and marks a draft as not enforced.
 
 From then on, every plan and every turn in that repository is checked against those decisions.
 
