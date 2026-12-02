@@ -1,3 +1,0 @@
-# Actual.AI Plugin reference
-
-This reference moved to docs.actual.ai, split across [plan and change checks](https://docs.actual.ai/concepts/plan-and-change-checks), [rule briefs](https://docs.actual.ai/guides/rule-briefs), [overrides](https://docs.actual.ai/guides/overrides), [unattended agents](https://docs.actual.ai/guides/unattended-agents-and-ci), [settings](https://docs.actual.ai/plugin/settings), [hooks and the session summary](https://docs.actual.ai/plugin/hooks), [Codex](https://docs.actual.ai/guides/codex), [writing decisions](https://docs.actual.ai/guides/write-and-draft-decisions) and [troubleshooting](https://docs.actual.ai/resources/troubleshooting).
