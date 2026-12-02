@@ -141,6 +141,12 @@
 #
 # `actual update ...` records its argv to $ACTUAL_TEST_CAPTURE.update (one line
 # per call, appended) and exits 0 at once, as a CLI with nothing to update does.
+# With ACTUAL_TEST_UPGRADE_TO set it acts as 0.19.0's and 0.19.1's
+# `update --auto`: a day-old registry answer (update-check.yaml in
+# $ACTUAL_CONFIG_DIR) or a stamp from today's try at that release
+# (cli-<version>.stamp) keeps it from upgrading; otherwise it writes the stamp
+# and "upgrades", writing ACTUAL_TEST_UPGRADE_TO to ACTUAL_TEST_VERSION_FILE,
+# which --version then reports in place of ACTUAL_TEST_VERSION.
 
 set -uo pipefail
 
@@ -155,6 +161,14 @@ fi
 
 if [ "${1:-}" = "update" ]; then
   [ -n "${ACTUAL_TEST_CAPTURE:-}" ] && printf '%s\n' "$*" >> "${ACTUAL_TEST_CAPTURE}.update"
+  if [ -n "${ACTUAL_TEST_UPGRADE_TO:-}" ]; then
+    cfg=${ACTUAL_CONFIG_DIR:?}
+    stamp="${cfg}/cli-${ACTUAL_TEST_UPGRADE_TO}.stamp"
+    if [ ! -e "${cfg}/update-check.yaml" ] && [ ! -e "$stamp" ]; then
+      date -u +%Y-%m-%dT%H:%M:%SZ > "$stamp"
+      printf '%s\n' "$ACTUAL_TEST_UPGRADE_TO" > "${ACTUAL_TEST_VERSION_FILE:?}"
+    fi
+  fi
   exit 0
 fi
 
@@ -178,6 +192,10 @@ if [ "$mode" = "cannot-run" ]; then
   exit "${ACTUAL_TEST_EXIT:-1}"
 fi
 
+
+if [ -n "${ACTUAL_TEST_VERSION_FILE:-}" ] && [ -s "$ACTUAL_TEST_VERSION_FILE" ]; then
+  ACTUAL_TEST_VERSION=$(<"$ACTUAL_TEST_VERSION_FILE")
+fi
 
 # `actual version --json` reports how this copy was installed, as 0.19.0 and
 # later do: channel ACTUAL_TEST_CHANNEL (default other) and upgrade_command

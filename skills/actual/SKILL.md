@@ -699,7 +699,7 @@ The hook always invokes `actual impl-check --claude-hook --rules-dir <dir>`, sam
 ### Requirements
 
 The hooks need the `actual` CLI at the version `MIN_CLI_VERSION` names in
-`hooks/lib/bootstrap.sh` (0.19.1, the first whose override dialog and check rows name the broken decision), or newer.
+`hooks/lib/bootstrap.sh` (0.19.2, the first that updates a bun or pnpm install itself), or newer.
 The installed version comes
 from `actual --version`, cached per binary under `~/.cache/actual-skill` and read
 again at every `SessionStart` and every prompt, so an upgrade is seen on the next

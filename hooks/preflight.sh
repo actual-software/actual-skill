@@ -52,6 +52,9 @@ fi
 if have_actual && is_session_startup "$envelope"; then
   host=claude
   is_codex_host && host=codex
+  # A CLI too old for this plugin upgrades now rather than when its day-old
+  # registry answer runs out; the version is read again below.
+  forget_update_check_if_too_old
   run_actual_within "$UPDATE_CALL_TIMEOUT" /dev/null update --auto --agent "$host" --budget 20 >/dev/null
 fi
 
