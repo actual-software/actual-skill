@@ -47,6 +47,11 @@
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/rules-brief.sh",
             "timeout": 2
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/actual-dir-guard.sh",
+            "timeout": 2
           }
         ]
       },

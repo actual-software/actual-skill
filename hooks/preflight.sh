@@ -133,4 +133,8 @@ else
   fi
   msg="${lead}: ${count} rule file(s) in ${dir} will be checked against ${checked}. Set ACTUAL_HOOKS=off to disable."
 fi
+# .actual/ is the CLI's: a hand edit there is overwritten at the next refresh, or
+# leaves a rule out of step with its decision. Said wherever the rules are, the
+# checks on or off, and on Codex too, where no hook can ask before an edit.
+msg="${msg} Leave .actual/ to the actual CLI: don't create, edit or delete files there by hand or with shell commands. Its rule files are written from the decisions, so to change a rule, change its decision with actual adr update, create or delete (the adr-draft skill), or edit its file under docs/adr/ and run actual adr refresh."
 emit_sessionstart_context "$msg" "$(adr_refresh_news problems)" "${shown:-}"

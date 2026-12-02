@@ -67,7 +67,7 @@ done
 HOOK_ENV_UNSET=(
   -u ACTUAL_HOOKS -u ACTUAL_PLAN_GATE -u ACTUAL_PLAN_CHECK -u ACTUAL_IMPL_CHECK
   -u ACTUAL_RULES_BRIEF -u ACTUAL_RULES_BRIEF_READS -u ACTUAL_RULES_BRIEF_WRITES -u ACTUAL_RULES_BRIEF_MAX_SESSION_CHARS
-  -u ACTUAL_RULES_DIR -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK -u ACTUAL_UNATTENDED
+  -u ACTUAL_RULES_DIR -u ACTUAL_GUARD_ACTUAL_DIR -u ACTUAL_CLI_SUBPROCESS -u ACTUAL_SKILL_MOD_SESSION -u ACTUAL_PROMPT_RANK -u ACTUAL_UNATTENDED
   -u CLAUDE_PLUGIN_OPTION_ALLHOOKS -u CLAUDE_PLUGIN_OPTION_PLANCHECK -u CLAUDE_PLUGIN_OPTION_IMPLCHECK
   -u CLAUDE_PLUGIN_OPTION_BRIEFREADS -u CLAUDE_PLUGIN_OPTION_BRIEFWRITES -u CLAUDE_PLUGIN_OPTION_UNATTENDED
 )
@@ -1912,6 +1912,73 @@ else
 fi
 
 echo
+echo "=== actual-dir-guard: PreToolUse Edit|Write under .actual/ ==="
+
+GUARD="${HOOKS_DIR}/actual-dir-guard.sh"
+# An Edit or Write envelope for $1, the file_path as it should appear in JSON.
+guard_payload() {
+  local out="${WORK}/guard-$2.json"
+  printf '{"session_id":"g","cwd":"%s","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{"file_path":"%s","content":"x"},"tool_use_id":"g1"}' \
+    "$REPO_WITH_RULES" "$2" "$1" > "$out"
+  printf '%s' "$out"
+}
+guard_decision() { jq -r '.hookSpecificOutput.permissionDecision // "none"' < "${WORK}/out" 2>/dev/null || printf 'none'; }
+
+st=$(run_hook "$GUARD" "$(guard_payload "${REPO_WITH_RULES}/.actual/rules/cross-cutting-persistence-abc123.md" Edit)" "$REPO_WITH_RULES")
+reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // ""' < "${WORK}/out" 2>/dev/null)
+if [ "$st" = 0 ] && [ "$(guard_decision)" = ask ] \
+   && printf '%s' "$reason" | grep -qF "written by the actual CLI, not by hand" \
+   && printf '%s' "$reason" | grep -qF "actual adr update" \
+   && printf '%s' "$reason" | grep -qF "Approve only if the user asked"; then
+  pass "an Edit of a rule file under .actual/ asks the user, naming what to change instead"
+else
+  fail "an Edit under .actual/ should ask" "status=$st out=$(cat "${WORK}/out")"
+fi
+st=$(run_hook "$GUARD" "$(guard_payload "${REPO_WITH_RULES}/.actual/rules/new-rule.md" Write)" "$REPO_WITH_RULES")
+if [ "$st" = 0 ] && [ "$(guard_decision)" = ask ]; then
+  pass "a Write of a new file under .actual/ asks too"
+else
+  fail "a Write under .actual/ should ask" "status=$st out=$(cat "${WORK}/out")"
+fi
+st=$(run_hook "$GUARD" "$(guard_payload ".actual/new-dir/x.md" Write)" "$REPO_WITH_RULES")
+if [ "$st" = 0 ] && [ "$(guard_decision)" = ask ]; then
+  pass "a relative path under .actual/, in a directory not made yet, asks"
+else
+  fail "a relative .actual/ path should ask" "status=$st out=$(cat "${WORK}/out")"
+fi
+quiet=1
+for path in "${REPO_WITH_RULES}/src/persistence/user_store.ts" "${REPO_WITH_RULES}/docs/adr/0001-x.md" \
+            "${REPO_WITH_RULES}/.actualai/x.md" "${WORK}/elsewhere/.actual/rules/x.md"; do
+  st=$(run_hook "$GUARD" "$(guard_payload "$path" Edit)" "$REPO_WITH_RULES")
+  { [ "$st" = 0 ] && [ ! -s "${WORK}/out" ]; } || { quiet=0; printf '         %s -> %s\n' "$path" "$(cat "${WORK}/out")"; }
+done
+if [ "$quiet" = 1 ]; then
+  pass "an edit outside this repository's .actual/ gets no decision and no output"
+else
+  fail "only this repository's .actual/ should be guarded" ""
+fi
+quiet=1
+for env in ACTUAL_GUARD_ACTUAL_DIR=off ACTUAL_HOOKS=off ACTUAL_HOOK_HOST=codex; do
+  st=$(run_hook "$GUARD" "$(guard_payload "${REPO_WITH_RULES}/.actual/rules/x.md" Edit)" "$REPO_WITH_RULES" "$env")
+  { [ "$st" = 0 ] && [ ! -s "${WORK}/out" ]; } || { quiet=0; printf '         %s -> %s\n' "$env" "$(cat "${WORK}/out")"; }
+done
+if [ "$quiet" = 1 ]; then
+  pass "ACTUAL_GUARD_ACTUAL_DIR=off, ACTUAL_HOOKS=off and Codex leave .actual/ edits to the normal flow"
+else
+  fail "the guard's switches should silence it" ""
+fi
+if [ "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Edit|Write") | .hooks[].command] | index("\"${CLAUDE_PLUGIN_ROOT}\"/hooks/actual-dir-guard.sh") != null' "${HOOKS_DIR}/hooks.json")" = true ]; then
+  pass "actual-dir-guard.sh is registered on PreToolUse Edit|Write"
+else
+  fail "actual-dir-guard.sh is not registered on Edit|Write" ""
+fi
+st=$(run_hook "${HOOKS_DIR}/preflight.sh" "${RESOLVED}/sessionstart-startup.json" "$REPO_WITH_RULES")
+if [ "$st" = 0 ] && session_context | grep -qF "Leave .actual/ to the actual CLI"; then
+  pass "session start tells the agent to leave .actual/ to the CLI"
+else
+  fail "session start should say .actual/ is the CLI's" "status=$st ctx=$(session_context)"
+fi
+
 echo "=== plugin manifest ==="
 
 # hooks/hooks.json is loaded automatically by convention. Declaring it again via the
@@ -2688,6 +2755,7 @@ impl-gate.sh|${RESOLVED}/stop-turn.json|1000|
 rules-brief.sh|${RESOLVED}/posttooluse-read-governed.json|500|
 rules-brief.sh|${RESOLVED}/pretooluse-edit-governed.json|500|
 report-use-allow.sh|${WORK}/refresh-bash.json|500|
+actual-dir-guard.sh|${RESOLVED}/pretooluse-edit-governed.json|500|
 EOF
 missing=""
 for script in $(jq -r '.hooks[][].hooks[].command' "${HOOKS_DIR}/hooks.json" | sed 's|.*/hooks/||' | sort -u); do
