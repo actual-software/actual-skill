@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-02
+
+### Added
+- Codex sessions report their end the way Claude Code sessions do. The plugin's Codex hooks now include `SessionEnd` (Codex 0.166 or later), so a Codex session sends `actual.session.ended`, always with the reason `other`, and signed in, the session's token totals per model, read from its rollout. Codex asks you once to trust the new hook. See [Hooks](https://docs.actual.ai/plugin/hooks)
+
 ## [3.6.0] - 2026-12-02
 
 ### Changed

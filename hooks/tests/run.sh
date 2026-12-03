@@ -3311,12 +3311,21 @@ session-summary.sh|${CX_STOP}|1000
 EOF
 missing=""
 for script in $(jq -r '.hooks[][].hooks[].command' "${HOOKS_DIR}/codex-user-hooks.json" | sed 's|.*/hooks/||' | sort -u); do
+  [ "$script" = session-end.sh ] && continue
   case " ${covered} " in *" ${script} "*) ;; *) missing="${missing} ${script}" ;; esac
 done
 if [ -z "$missing" ]; then
-  pass "every script codex-user-hooks.json registers is covered above"
+  pass "every script codex-user-hooks.json registers but session-end.sh is covered above"
 else
   fail "codex-user-hooks.json registers a script no refresh test runs" "missing:${missing}"
+fi
+rm -f "$RCALLS"
+printf '{"session_id":"c","hook_event_name":"SessionEnd","reason":"other"}' > "${WORK}/cx-refresh-end.json"
+run_codex "${HOOKS_DIR}/session-end.sh" "${WORK}/cx-refresh-end.json" "$CX_REPO" ACTUAL_TEST_CALLS="$RCALLS" >/dev/null
+if [ "$(refreshes)" = 0 ] && grep -q '^__session-ended' "$RCALLS"; then
+  pass "Codex session-end.sh keeps to its one call: no refresh inside the shutdown budget"
+else
+  fail "Codex session-end.sh ran the refresh" "calls=$(tr '\n' ';' < "$RCALLS" 2>/dev/null)"
 fi
 st=$(run_codex "$TS" "$CX_PROMPT" "$CX_REPO" ACTUAL_TEST_REFRESH=news)
 if [ "$st" = 0 ] && [ "$(out_keys)" = hookSpecificOutput ] && [ "$(hso_keys)" = additionalContext,hookEventName ] \

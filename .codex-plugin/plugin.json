@@ -1,6 +1,6 @@
 {
   "name": "actual",
-  "version": "3.6.0",
+  "version": "3.7.0",
   "description": "Run and troubleshoot the Actual CLI for ADR-powered coding-agent guidance.",
   "author": {
     "name": "Actual AI",
