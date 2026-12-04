@@ -40,8 +40,8 @@ shown.
 - A bug in the user's own code, tests or tools. This reports bugs in Actual
   only.
 - A rule that correctly flags the change. That's the check working.
-- An old CLI. Offer the upgrade (`npm install -g @actualai/actual@latest` or
-  `brew upgrade actual-software/actual/actual`) instead.
+- An old CLI. Offer the upgrade instead, the way the CLI was installed (the
+  `actual` skill's "Too old" advice names the command).
 - Anything the user hasn't seen.
 - A session with nobody there to agree: headless `claude -p`, CI, or when
   you are the impl-check judge. Never send a report without a person's yes.
@@ -59,8 +59,9 @@ says no, don't offer again for that problem.
 ## Steps
 
 1. **Check the CLI has the command.** Run `actual report-bug --help`. If it
-   fails, `report-bug` needs `actual` 0.21.0 or later: offer the upgrade and
-   send nothing.
+   fails, `report-bug` needs `actual` 0.21.0 or later: offer the upgrade the
+   way the CLI was installed (the `actual` skill's "Too old" advice names the
+   command) and send nothing.
 
 2. **Show the report.** Run it without `--send`:
 
@@ -78,8 +79,9 @@ says no, don't offer again for that problem.
      user's plan or code), secrets, or customer data.
    - **Take rule keys from `plan-check --json` or `impl-check --json`:**
      `doc_slug::rule_id`. The rules brief's `doc-slug/rule-id` form works too.
-   - **Quote every value in single quotes**, writing each `'` inside it as
-     `'\''`, so the shell runs nothing from an error message or file name.
+   - **Quote every value in single quotes**, `--rule` included, writing each
+     `'` inside it as `'\''`, so the shell runs nothing from an error message,
+     a file name or a rule name.
    - Leave out any flag you have nothing for.
    - **If the output says you're signed out** (`signed_in: false` with
      `--json`), don't ask yet: ask the user to run `actual login`, then show
