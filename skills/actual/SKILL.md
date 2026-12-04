@@ -1051,6 +1051,8 @@ Use inline commands instead when checking a single thing (e.g., just `actual aut
 
 ## Troubleshooting Quick Reference
 
+When the problem is a bug in Actual itself (a CLI crash, a hook that fails or blocks wrongly, a verdict the user agrees is wrong) rather than the user's setup, the `report-bug` skill shows the user a report for Actual and sends it with `actual report-bug` (0.21.0 or later) once they agree.
+
 | Error | Exit Code | Likely Cause | Quick Fix |
 |-------|-----------|-------------|-----------|
 | ClaudeNotFound | 2 | `claude` binary not in PATH | Install Claude Code CLI |

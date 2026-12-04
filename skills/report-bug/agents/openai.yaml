@@ -1,0 +1,8 @@
+interface:
+  display_name: "Report a bug to Actual"
+  short_description: "Show a bug report about the actual CLI or plugin, and send it once you agree"
+  default_prompt: "Use $report-bug to report this problem with the actual CLI to Actual. Show me the report before you send it."
+  brand_color: "#06E58B"
+
+policy:
+  allow_implicit_invocation: true
