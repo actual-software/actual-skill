@@ -30,7 +30,10 @@ shown.
   or blocked when it shouldn't have.
 - A `plan-check` or `impl-check` verdict that the user agrees is wrong: the
   rule doesn't apply, or the verdict contradicts the plan or diff.
-- `actual login`, `whoami` or a sync failed and it isn't the user's network.
+- `whoami` or a sync failed while signed in, and it isn't the user's network.
+  A report needs a working sign-in: if `actual login` itself fails, don't run
+  `report-bug`. Point the user to the bug form at
+  https://github.com/actual-software/actual-plugin/issues/new/choose instead.
 
 ## When not to use it
 
