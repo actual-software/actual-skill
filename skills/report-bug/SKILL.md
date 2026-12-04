@@ -5,8 +5,8 @@ description: >-
   plan-check or impl-check verdict) to Actual, with actual report-bug. Shows
   the user the exact report and sends it only once they agree. Use when the
   actual CLI crashes or panics, a plugin hook fails or blocks for no reason,
-  the user agrees a verdict is wrong, or sign-in or sync fails for a reason
-  that isn't their network. Don't use it for bugs in the user's own code, for
+  the user agrees a verdict is wrong, or a sync fails while signed in for a
+  reason that isn't their network. Don't use it for bugs in the user's own code, for
   a rule that correctly flags their change, for a CLI that is only out of
   date, or when nobody is there to agree (headless runs, CI, the impl-check
   judge).
