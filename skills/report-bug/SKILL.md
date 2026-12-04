@@ -44,9 +44,11 @@ shown.
   you are the impl-check judge. Never send a report without a person's yes.
 
 **For a wrong verdict, unblock the user first.** Tell them how to override
-the rule (`/actual:override <rule-id> adr-wrong` in Claude Code, `actual
-override <rule-id> adr-wrong` in Codex). Then offer a report as a separate question, and say
-that sending one doesn't clear the block.
+the rule (`/actual:override <rule-id> <code>` in Claude Code, `actual
+override <rule-id> <code>` in Codex), with `not-here` when the rule doesn't
+apply here or `misread` when the verdict contradicts the plan or diff. Then
+offer a report as a separate question, and say that sending one doesn't clear
+the block.
 
 Offer a report once per problem per session, at a natural pause. If the user
 says no, don't offer again for that problem.
@@ -64,8 +66,8 @@ says no, don't offer again for that problem.
      --summary '<what went wrong, in your own words>' \
      --error '<the error actual printed, if any>' \
      --command '<the actual command that failed>' \
-     --rule <doc-slug>::<rule-id> \
-     --exit-code <n>
+     --rule '<doc-slug>::<rule-id>' \
+     --exit-code '<n>'
    ```
 
    - **The summary is your own description.** Never paste in source code,
@@ -76,6 +78,9 @@ says no, don't offer again for that problem.
    - **Quote every value in single quotes**, writing each `'` inside it as
      `'\''`, so the shell runs nothing from an error message or file name.
    - Leave out any flag you have nothing for.
+   - **If the output says you're signed out** (`signed_in: false` with
+     `--json`), don't ask yet: ask the user to run `actual login`, then show
+     the report again. A signed-out report can't be sent.
 
 3. **Ask.** Show the user the printed report verbatim and ask whether to send
    it. Use an interactive question tool where you have one (for example
@@ -93,7 +98,7 @@ says no, don't offer again for that problem.
    | Result | What to tell the user |
    |--------|-----------------------|
    | `Sent to Actual. Your report ID is …` | It was sent; they can quote the id if they contact Actual |
-   | Signed out (exit 2, `actual login`) | They need to run `actual login`, then you show the report again; nothing was sent |
+   | Signed out (exit 2, `actual login`) | Their sign-in ended after step 2. They run `actual login`, then you show the report again; nothing was sent |
    | Another organization (exit 2) | Sign in to the right organization with `actual login`, then show it again |
    | Too many reports (exit 3) | Wait the minutes it names; don't retry before then |
    | Can't be sent from this installation (exit 3) | Their installation doesn't take reports; they can contact their Actual admin. Don't retry |

@@ -77,7 +77,7 @@ The plugin isn't in Codex's public plugin directory, which doesn't list plugins 
 
 #### Other agents
 
-`npx skills add actual-software/actual-plugin` installs the three skills alone, in Cursor, OpenCode or another agent. They run the CLI and write ADRs with you, without the checks, briefing or overrides, which need the plugin's hooks. [The skill on its own](https://docs.actual.ai/install-plugin#the-skill-on-its-own).
+`npx skills add actual-software/actual-plugin` installs the four skills alone, in Cursor, OpenCode or another agent. They run the CLI and write ADRs with you, without the checks, briefing or overrides, which need the plugin's hooks. [The skill on its own](https://docs.actual.ai/install-plugin#the-skill-on-its-own).
 
 ### 3. Set up your decisions
 
