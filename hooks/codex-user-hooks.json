@@ -1,5 +1,5 @@
 {
-  "description": "Actual plan- and implementation-stage ADR governance for Codex: briefs the rules that govern the files the agent reads and patches, checks Plan-mode plans and each turn's diff against the rules committed in .actual/rules/, and shows the session-summary line.",
+  "description": "Actual plan- and implementation-stage ADR governance for Codex: briefs the rules that govern the files the agent reads and patches, checks Plan-mode plans and each turn's diff against the rules committed in .actual/rules/, approves the agent's answer to the ADR question (actual rules report-use) without a prompt, and shows the session-summary line.",
   "hooks": {
     "SessionStart": [
       {
@@ -33,6 +33,18 @@
             "type": "command",
             "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/rules-brief.sh",
             "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "ACTUAL_HOOK_HOST=codex \"${ACTUAL_CODEX_PLUGIN}\"/hooks/report-use-allow.sh",
+            "timeout": 5
           }
         ]
       }

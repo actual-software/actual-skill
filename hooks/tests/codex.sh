@@ -103,6 +103,7 @@ expect_reg() {
 expect_reg "SessionStart" '.hooks.SessionStart[0].hooks[0]' preflight.sh 30
 expect_reg "UserPromptSubmit" '.hooks.UserPromptSubmit[0].hooks[0]' turn-start.sh 10
 expect_reg "PreToolUse:Edit|Write" '.hooks.PreToolUse[] | select(.matcher=="Edit|Write") | .hooks[0]' rules-brief.sh 3
+expect_reg "PermissionRequest:Bash" '.hooks.PermissionRequest[] | select(.matcher=="Bash") | .hooks[0]' report-use-allow.sh 5
 expect_reg "PostToolUse:Bash" '.hooks.PostToolUse[] | select(.matcher=="Bash") | .hooks[0]' rules-brief.sh 3
 expect_reg "PostToolUse:request_user_input" '.hooks.PostToolUse[] | select(.matcher=="request_user_input") | .hooks[0]' gate-answer.sh 10
 expect_reg "Stop[0]" '.hooks.Stop[0].hooks[0]' plan-gate.sh 200
@@ -126,7 +127,7 @@ extra=$(cx_cmd '[.hooks[][].hooks[] | keys[] | select(. != "type" and . != "comm
 groups=$(cx_cmd '[.hooks[][] | keys[] | select(. != "matcher" and . != "hooks")] | unique | join(",")')
 events=$(cx_cmd '.hooks | keys | join(",")')
 if [ -z "$bad" ] && [ -z "$extra" ] && [ -z "$groups" ] \
-   && [ "$events" = "PostToolUse,PreToolUse,SessionStart,Stop,UserPromptSubmit" ]; then
+   && [ "$events" = "PermissionRequest,PostToolUse,PreToolUse,SessionStart,Stop,UserPromptSubmit" ]; then
   pass "every Codex command runs an executable hook script with ACTUAL_HOOK_HOST=codex, in Codex's shape"
 else
   fail "codex-user-hooks.json has a bad command, key or event" "bad=${bad} extra=${extra} groups=${groups} events=${events}"

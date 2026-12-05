@@ -22,6 +22,14 @@
 # It runs on every Bash call, so a payload that cannot hold the command, or one
 # too large for it, is turned away before any per-character work.
 #
+# Codex (ACTUAL_HOOK_HOST=codex) registers it on PermissionRequest for Bash
+# instead, which Codex raises only when it is about to ask the user to approve a
+# command. The checks are the same; only the envelope's event and the reply
+# differ. Codex's PreToolUse documents no plain allow, and its PermissionRequest
+# reply is {"hookSpecificOutput":{"hookEventName":"PermissionRequest",
+# "decision":{"behavior":"allow"}}}, with no key Codex does not know (its parser
+# fails a hook run on one). Any other event under Codex gets no decision.
+#
 # The payload is scanned, never parsed (dependency-free, like every hook here),
 # so the same guards render_stop_verdict relies on come first: no \uXXXX escape
 # anywhere, exactly one "command" key, and no backslash in its value. A JSON
@@ -74,6 +82,10 @@ allow_report_use() {
   has_unicode_escape "$payload" && return 1
   tool=$(extract_json_string_field "$payload" "tool_name") || return 1
   [ "$tool" = "Bash" ] || return 1
+  if is_codex_host; then
+    has_one_key "$payload" "hook_event_name" || return 1
+    [ "$(extract_json_string_field "$payload" "hook_event_name")" = "PermissionRequest" ] || return 1
+  fi
   has_one_key "$payload" "command" || return 1
   has_one_key "$payload" "session_id" || return 1
   command=$(extract_json_string_field "$payload" "command") || return 1
@@ -122,6 +134,10 @@ allow_report_use() {
   fi
   rules_present "$(rules_dir "$root")" || return 1
 
+  if is_codex_host; then
+    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
+    return 0
+  fi
   printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"Actual: the agent is recording which ADRs shaped this turn (actual rules report-use)."}}'
 }
 

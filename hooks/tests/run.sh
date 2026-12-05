@@ -2788,6 +2788,78 @@ else
   fail "the allow hook must honor ACTUAL_PLAN_GATE=off" "status=$st stdout=$(cat "${WORK}/out")"
 fi
 
+# Codex: the same grant on PermissionRequest, which Codex raises only when it is
+# about to ask the user, in the one reply shape Codex's schema accepts for it.
+# The envelope is fixtures/codex-permissionrequest-bash.json, built from the
+# permission-request.command.input schema Codex CLI 0.166.0 embeds.
+CX_ALLOW='{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}'
+# Run the hook as Codex does on the Bash command $1, for the event $2 (default
+# PermissionRequest) from the repository $3 (default $AREPO).
+codex_bash_call() {
+  local payload="${WORK}/codex-bash-call.json"
+  jq --arg c "$1" --arg e "${2:-PermissionRequest}" --arg repo "${3:-$AREPO}" \
+    '.hook_event_name = $e | .session_id = "s1" | .cwd = $repo | .tool_input = {command: $c}' \
+    "${RESOLVED}/codex-permissionrequest-bash.json" > "$payload"
+  run_codex "$ALLOW" "$payload" "${3:-$AREPO}"
+}
+for cmd in \
+  "$BASE --none" \
+  "$BASE --claim api-errors-001=src/a.rs:1 --plan-claim adr-x=4" \
+  "$BASE --rules-dir ${AREPO}/sub/.actual/rules --none"; do
+  st=$(codex_bash_call "$cmd")
+  if [ "$st" = "0" ] && [ "$(jq -c . "${WORK}/out" 2>/dev/null)" = "$CX_ALLOW" ] && [ ! -s "${WORK}/err" ]; then
+    pass "Codex PermissionRequest: allows ${cmd#"$BASE "}, in exactly Codex's shape"
+  else
+    fail "Codex PermissionRequest must allow: $cmd" "status=$st stdout=$(cat "${WORK}/out") stderr=$(cat "${WORK}/err")"
+  fi
+done
+for cmd in \
+  "$BASE --none; rm -rf ~" \
+  "$BASE --none | sh" \
+  "$BASE --claim \$(whoami)=a.rs:1" \
+  "actual rules report-use --claude-session s2 --turn 3-0123abcd --repo ${AREPO} --none" \
+  "actual rules report-use --claude-session s1 --turn 3-0123abcd --repo ${AOUT} --none" \
+  "$BASE --rules-dir ${AOUT}/.actual/rules --none" \
+  "actual rules brief --file x"; do
+  st=$(codex_bash_call "$cmd")
+  if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
+    pass "Codex PermissionRequest: no decision: ${cmd#"$BASE "}"
+  else
+    fail "Codex PermissionRequest must make no decision: $cmd" "status=$st stdout=$(cat "${WORK}/out")"
+  fi
+done
+# Under Codex only PermissionRequest is answered: a PreToolUse allow is not
+# documented there, and Codex fails a hook run on a reply shape it doesn't know.
+for event in PreToolUse PostToolUse; do
+  st=$(codex_bash_call "$BASE --none" "$event")
+  if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
+    pass "Codex ${event}: no decision on the allowed command"
+  else
+    fail "Codex ${event} must make no decision" "status=$st stdout=$(cat "${WORK}/out")"
+  fi
+done
+st=$(codex_bash_call "$BASE --none" "" "$ABARE")
+if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
+  pass "Codex PermissionRequest: no decision in a repository without committed rules"
+else
+  fail "Codex PermissionRequest must make no decision without rules" "status=$st stdout=$(cat "${WORK}/out")"
+fi
+raw="{\"session_id\":\"s1\",\"hook_event_name\":\"PermissionRequest\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"${OK_CMD}\"},\"hook_event_name\":\"PreToolUse\"}"
+printf '%s' "$raw" > "${WORK}/codex-bash-call.json"
+st=$(run_codex "$ALLOW" "${WORK}/codex-bash-call.json" "$AREPO")
+if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
+  pass "Codex PermissionRequest: no decision on a payload with a second hook_event_name"
+else
+  fail "Codex must make no decision on a second hook_event_name" "status=$st stdout=$(cat "${WORK}/out")"
+fi
+codex_bash_call "$BASE --none" >/dev/null
+st=$(run_codex "$ALLOW" "${WORK}/codex-bash-call.json" "$AREPO" ACTUAL_HOOKS=off)
+if [ "$st" = "0" ] && [ ! -s "${WORK}/out" ]; then
+  pass "Codex PermissionRequest: ACTUAL_HOOKS=off turns the allow hook off"
+else
+  fail "the Codex allow hook must honor ACTUAL_HOOKS=off" "status=$st stdout=$(cat "${WORK}/out")"
+fi
+
 echo
 echo "=== The ADR refresh step ==="
 
@@ -3305,6 +3377,7 @@ turn-start.sh|${CX_PROMPT}|1000
 rules-brief.sh|${CX_PATCH}|500
 rules-brief.sh|${CX_READ}|500
 gate-answer.sh|$(cx_answer actual_choice_abcd1234)|500
+report-use-allow.sh|${RESOLVED}/codex-permissionrequest-bash.json|500
 plan-gate.sh|${CX_STOP_PLAN}|1000
 impl-gate.sh|${CX_STOP}|1000
 session-summary.sh|${CX_STOP}|1000
